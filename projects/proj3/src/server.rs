@@ -11,7 +11,7 @@ use axum::{
     http::StatusCode,
     routing::{get, post, put},
 };
-use proj2::Batch;
+use proj2::{Batch, ColumnBuffer};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -136,6 +136,21 @@ struct QueryJson {
     query_definition: Value,
 }
 
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct ResultRequestJson {
+    row_limit: Option<usize>,
+    #[serde(default)]
+    flush_result: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ResultChunkJson {
+    row_count: usize,
+    columns: Vec<Value>,
+}
+
 struct Query {
     definition: Value,
     status: QueryStatus,
@@ -228,7 +243,7 @@ pub fn router(state: Arc<ServerState>) -> Router {
         .route("/table", put(create_table))
         .route("/query/{query_id}", get(get_query))
         .route("/query", post(submit_query))
-        .route("/result/{query_id}", get(not_implemented))
+        .route("/result/{query_id}", get(get_result))
         .route("/error/{query_id}", get(not_implemented))
         .route("/system/info", get(system_info))
         .with_state(state)
@@ -385,6 +400,94 @@ async fn get_query(
         is_result_available: query.result.is_some(),
         query_definition: query.definition.clone(),
     }))
+}
+
+async fn get_result(
+    State(state): State<Arc<ServerState>>,
+    Path(query_id): Path<String>,
+    body: Bytes,
+) -> Result<Json<Vec<ResultChunkJson>>, ErrorResponse> {
+    let mut request = ResultRequestJson::default();
+    if !body.is_empty() {
+        request = match serde_json::from_slice(&body) {
+            Ok(request) => request,
+            Err(e) => {
+                return Err(error(
+                    StatusCode::BAD_REQUEST,
+                    format!("invalid request body: {e}"),
+                ));
+            }
+        };
+    }
+
+    let Ok(id) = QueryId::parse_str(&query_id) else {
+        return Err(error(
+            StatusCode::NOT_FOUND,
+            format!("query {query_id} not found"),
+        ));
+    };
+    let mut queries = state.queries();
+    let Some(query) = queries.get_mut(&id) else {
+        return Err(error(
+            StatusCode::NOT_FOUND,
+            format!("query {query_id} not found"),
+        ));
+    };
+    let Some(batches) = &query.result else {
+        return Err(error(
+            StatusCode::BAD_REQUEST,
+            format!("result of query {query_id} is not available"),
+        ));
+    };
+
+    let chunks = result_json(batches, request.row_limit);
+    if request.flush_result {
+        query.result = None;
+    }
+    Ok(Json(chunks))
+}
+
+fn result_json(batches: &[Batch], row_limit: Option<usize>) -> Vec<ResultChunkJson> {
+    let Some(first) = batches.first() else {
+        return Vec::new();
+    };
+
+    let mut columns: Vec<Vec<Value>> = Vec::new();
+    for _ in &first.columns {
+        columns.push(Vec::new());
+    }
+
+    let mut remaining = row_limit.unwrap_or(usize::MAX);
+    let mut row_count = 0;
+    for batch in batches {
+        if remaining == 0 {
+            break;
+        }
+        let rows = batch.rows.min(remaining);
+
+        for (c, column) in batch.columns.iter().enumerate() {
+            for i in 0..rows {
+                let value = match column {
+                    ColumnBuffer::Int64(values) => json!(values[i]),
+                    ColumnBuffer::Boolean(values) => json!(values[i]),
+                    ColumnBuffer::Varchar(_) => json!(batch.row(i).varchar(c)),
+                };
+                columns[c].push(value);
+            }
+        }
+
+        row_count += rows;
+        remaining -= rows;
+    }
+
+    let mut json_columns = Vec::new();
+    for column in columns {
+        json_columns.push(Value::Array(column));
+    }
+    vec![ResultChunkJson {
+        row_count,
+        columns: json_columns,
+    }]
 }
 
 fn parse_request_type(definition: &Value) -> Result<RequestType, String> {
