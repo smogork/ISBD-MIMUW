@@ -244,7 +244,7 @@ pub fn router(state: Arc<ServerState>) -> Router {
         .route("/query/{query_id}", get(get_query))
         .route("/query", post(submit_query))
         .route("/result/{query_id}", get(get_result))
-        .route("/error/{query_id}", get(not_implemented))
+        .route("/error/{query_id}", get(get_error))
         .route("/system/info", get(system_info))
         .with_state(state)
 }
@@ -447,6 +447,32 @@ async fn get_result(
     Ok(Json(chunks))
 }
 
+async fn get_error(
+    State(state): State<Arc<ServerState>>,
+    Path(query_id): Path<String>,
+) -> Result<ProblemsResponse, ErrorResponse> {
+    let Ok(id) = QueryId::parse_str(&query_id) else {
+        return Err(error(
+            StatusCode::NOT_FOUND,
+            format!("query {query_id} not found"),
+        ));
+    };
+    let queries = state.queries();
+    let Some(query) = queries.get(&id) else {
+        return Err(error(
+            StatusCode::NOT_FOUND,
+            format!("query {query_id} not found"),
+        ));
+    };
+    let Some(message) = &query.error else {
+        return Err(error(
+            StatusCode::BAD_REQUEST,
+            format!("error of query {query_id} is missing"),
+        ));
+    };
+    Ok(problems(StatusCode::OK, message.clone()))
+}
+
 fn result_json(batches: &[Batch], row_limit: Option<usize>) -> Vec<ResultChunkJson> {
     let Some(first) = batches.first() else {
         return Vec::new();
@@ -555,8 +581,4 @@ fn error(status: StatusCode, message: String) -> ErrorResponse {
 // Return the first error asap, always one element
 fn problems(status: StatusCode, message: String) -> ProblemsResponse {
     (status, Json(json!({ "problems": [{ "error": message }] })))
-}
-
-async fn not_implemented() -> StatusCode {
-    StatusCode::NOT_IMPLEMENTED
 }
