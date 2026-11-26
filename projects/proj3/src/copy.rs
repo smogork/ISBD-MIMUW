@@ -5,10 +5,7 @@ use std::{
 
 use proj2::{BATCH_SIZE, Column, ColumnBuffer, DataType, Field, FileWriter};
 
-use crate::{
-    metastore::Metastore,
-    schema::{Schema, TableMeta},
-};
+use crate::{metastore::Metastore, schema::TableMeta};
 
 pub fn copy_csv(
     metastore: &Metastore,
@@ -19,7 +16,7 @@ pub fn copy_csv(
     destination_columns: Option<Vec<String>>,
 ) {
     let schema = metastore.snapshot();
-    let table = find_table(&schema, table_name);
+    let table = schema.find_table(table_name);
 
     let mut targets: Vec<usize> = Vec::new();
     match destination_columns {
@@ -83,15 +80,6 @@ pub fn copy_csv(
     file_handle.sync_all().unwrap();
 
     metastore.add_files(table.tid, vec![file]);
-}
-
-fn find_table<'a>(schema: &'a Schema, name: &str) -> &'a TableMeta {
-    for table in schema.tables.values() {
-        if table.name == name {
-            return table;
-        }
-    }
-    panic!("table {name} not found");
 }
 
 fn find_column(table: &TableMeta, name: &str) -> usize {

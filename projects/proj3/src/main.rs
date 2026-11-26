@@ -1,10 +1,10 @@
-use std::{fs, path::Path};
+use std::path::Path;
 
-use proj2::{Batch, FileReader};
 use proj3::{
     copy::copy_csv,
     metastore::Metastore,
     schema::{ColumnMeta, LogicalType},
+    select::select_all,
 };
 
 fn main() {
@@ -41,20 +41,11 @@ fn main() {
         Some(vec!["id".to_string(), "name".to_string()]),
     );
 
-    let schema = metastore.snapshot();
-    let mut batch = Batch::default();
-    for table in schema.tables.values() {
-        println!("{} ({} files)", table.name, table.backing_files.len());
-        for file in &table.backing_files {
-            let bytes = fs::read(dir.join(file)).unwrap();
-            let reader = FileReader::new(&bytes).unwrap();
-            for group in 0..reader.footer.group_rows.len() {
-                reader.read_batch(group, &mut batch).unwrap();
-                for i in 0..batch.rows {
-                    let row = batch.row(i);
-                    println!("{} {}", row.int64(0), row.varchar(1));
-                }
-            }
+    let batches = select_all(&metastore, dir, "users", Some(99));
+    for batch in &batches {
+        for i in 0..batch.rows {
+            let row = batch.row(i);
+            println!("{} {}", row.int64(0), row.varchar(1));
         }
     }
 }

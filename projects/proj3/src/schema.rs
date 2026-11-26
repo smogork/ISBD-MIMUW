@@ -11,6 +11,17 @@ pub struct Schema {
     pub tables: HashMap<TableId, TableMeta>,
 }
 
+impl Schema {
+    pub fn find_table(&self, name: &str) -> &TableMeta {
+        for table in self.tables.values() {
+            if table.name == name {
+                return table;
+            }
+        }
+        panic!("table {name} not found");
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TableMeta {
     pub tid: TableId,
