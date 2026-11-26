@@ -1,4 +1,8 @@
-use std::sync::Arc;
+use std::{
+    collections::HashMap,
+    path::PathBuf,
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
+};
 
 use axum::{
     Json, Router,
@@ -7,12 +11,16 @@ use axum::{
     http::StatusCode,
     routing::{get, post, put},
 };
+use proj2::Batch;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use uuid::Uuid;
 
 use crate::{
+    copy::copy_csv,
     metastore::Metastore,
     schema::{ColumnMeta, LogicalType, TableId},
+    select::select,
 };
 
 #[derive(Serialize)]
@@ -50,13 +58,157 @@ struct SystemInfoJson {
     author: String,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ExecuteQueryJson {
+    query_definition: Value,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CopyQueryJson {
+    source_filepath: String,
+    destination_table_name: String,
+    destination_columns: Option<Vec<String>>,
+    #[serde(default)]
+    does_csv_contain_header: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SelectQueryJson {
+    column_clauses: Vec<ColumnReferenceJson>,
+    limit_clause: Option<LimitJson>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ColumnReferenceJson {
+    table_name: String,
+    column_name: String,
+}
+
+#[derive(Deserialize)]
+struct LimitJson {
+    limit: usize,
+}
+
+enum RequestType {
+    Copy {
+        source: PathBuf,
+        table: String,
+        has_header: bool,
+        columns: Option<Vec<String>>,
+    },
+    Select {
+        table: String,
+        columns: Vec<String>,
+        limit: Option<usize>,
+    },
+}
+
+impl RequestType {
+    fn table(&self) -> &str {
+        match self {
+            RequestType::Copy { table, .. } => table,
+            RequestType::Select { table, .. } => table,
+        }
+    }
+}
+
+type QueryId = Uuid;
+
+#[derive(Clone, Copy, Serialize)]
+#[serde(rename_all = "UPPERCASE")]
+enum QueryStatus {
+    Created,
+    Running,
+    Completed,
+    Failed,
+}
+
+struct Query {
+    definition: Value,
+    status: QueryStatus,
+    result: Option<Vec<Batch>>,
+    error: Option<String>,
+}
+
 pub struct ServerState {
     metastore: Metastore,
+    data_dir: PathBuf,
+    queries: Mutex<HashMap<QueryId, Query>>,
 }
 
 impl ServerState {
-    pub fn new(metastore: Metastore) -> Arc<ServerState> {
-        Arc::new(ServerState { metastore })
+    pub fn new(metastore: Metastore, data_dir: PathBuf) -> Arc<ServerState> {
+        Arc::new(ServerState {
+            metastore,
+            data_dir,
+            queries: Mutex::new(HashMap::new()),
+        })
+    }
+
+    fn queries(&self) -> MutexGuard<'_, HashMap<QueryId, Query>> {
+        self.queries.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn register(&self, definition: Value) -> QueryId {
+        let id = QueryId::new_v4();
+        let query = Query {
+            definition,
+            status: QueryStatus::Created,
+            result: None,
+            error: None,
+        };
+        self.queries().insert(id, query);
+        id
+    }
+
+    fn run(&self, id: QueryId, req_type: RequestType) {
+        {
+            let mut queries = self.queries();
+            if let Some(query) = queries.get_mut(&id) {
+                query.status = QueryStatus::Running;
+            }
+        }
+
+        let outcome = match req_type {
+            RequestType::Copy {
+                source,
+                table,
+                has_header,
+                columns,
+            } => copy_csv(
+                &self.metastore,
+                &self.data_dir,
+                &source,
+                &table,
+                has_header,
+                columns,
+            )
+            .map(|()| None),
+            RequestType::Select {
+                table,
+                columns,
+                limit,
+            } => select(&self.metastore, &self.data_dir, &table, &columns, limit).map(Some),
+        };
+
+        let mut queries = self.queries();
+        let Some(query) = queries.get_mut(&id) else {
+            return;
+        };
+        match outcome {
+            Ok(result) => {
+                query.status = QueryStatus::Completed;
+                query.result = result;
+            }
+            Err(e) => {
+                query.status = QueryStatus::Failed;
+                query.error = Some(format!("{e:#}"));
+            }
+        }
     }
 }
 
@@ -66,7 +218,7 @@ pub fn router(state: Arc<ServerState>) -> Router {
         .route("/table/{table_id}", get(get_table).delete(delete_table))
         .route("/table", put(create_table))
         .route("/query/{query_id}", get(not_implemented))
-        .route("/query", post(not_implemented))
+        .route("/query", post(submit_query))
         .route("/result/{query_id}", get(not_implemented))
         .route("/error/{query_id}", get(not_implemented))
         .route("/system/info", get(system_info))
@@ -164,6 +316,91 @@ async fn create_table(
         Ok(tid) => Ok(Json(tid)),
         Err(e) => Err(problems(StatusCode::BAD_REQUEST, format!("{e:#}"))),
     }
+}
+
+async fn submit_query(
+    State(state): State<Arc<ServerState>>,
+    body: Bytes,
+) -> Result<Json<QueryId>, ProblemsResponse> {
+    let request: ExecuteQueryJson = match serde_json::from_slice(&body) {
+        Ok(request) => request,
+        Err(e) => {
+            return Err(problems(
+                StatusCode::BAD_REQUEST,
+                format!("invalid request body: {e}"),
+            ));
+        }
+    };
+
+    let req_type = match parse_request_type(&request.query_definition) {
+        Ok(req_type) => req_type,
+        Err(message) => return Err(problems(StatusCode::BAD_REQUEST, message)),
+    };
+
+    let table = req_type.table();
+    if state.metastore.snapshot().find_table(table).is_none() {
+        return Err(problems(
+            StatusCode::BAD_REQUEST,
+            format!("table {table} not found"),
+        ));
+    }
+
+    let id = state.register(request.query_definition);
+    let state_clone = Arc::clone(&state);
+    tokio::task::spawn_blocking(move || state_clone.run(id, req_type));
+
+    Ok(Json(id))
+}
+
+fn parse_request_type(definition: &Value) -> Result<RequestType, String> {
+    if definition.get("sourceFilepath").is_some() {
+        parse_copy(definition)
+    } else {
+        parse_select(definition)
+    }
+}
+
+fn parse_copy(definition: &Value) -> Result<RequestType, String> {
+    let copy: CopyQueryJson = match serde_json::from_value(definition.clone()) {
+        Ok(copy) => copy,
+        Err(e) => return Err(format!("invalid COPY query: {e}")),
+    };
+    Ok(RequestType::Copy {
+        source: PathBuf::from(copy.source_filepath),
+        table: copy.destination_table_name,
+        has_header: copy.does_csv_contain_header,
+        columns: copy.destination_columns,
+    })
+}
+
+fn parse_select(definition: &Value) -> Result<RequestType, String> {
+    let query: SelectQueryJson = match serde_json::from_value(definition.clone()) {
+        Ok(query) => query,
+        Err(e) => return Err(format!("invalid SELECT query: {e}")),
+    };
+    let Some(first) = query.column_clauses.first() else {
+        return Err("SELECT needs at least one column".to_string());
+    };
+    let table = first.table_name.clone();
+
+    let mut columns = Vec::new();
+    for clause in query.column_clauses {
+        if clause.table_name != table {
+            return Err("all columns must come from one table".to_string());
+        }
+        columns.push(clause.column_name);
+    }
+
+    let mut limit = None;
+    if let Some(clause) = query.limit_clause {
+        limit = Some(clause.limit);
+    }
+
+    Ok(RequestType::Select {
+        table,
+        columns,
+        limit,
+    })
 }
 
 async fn system_info() -> Json<SystemInfoJson> {

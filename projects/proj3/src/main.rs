@@ -12,7 +12,8 @@ async fn main() -> Result<()> {
     let data_dir = args.get(1).map_or("metastore", |s| s.as_str());
     let port = args.get(2).map_or("8080", |s| s.as_str());
 
-    let state = ServerState::new(Metastore::open(PathBuf::from(data_dir))?);
+    let metastore = Metastore::open(PathBuf::from(data_dir))?;
+    let state = ServerState::new(metastore, PathBuf::from(data_dir));
     let address = format!("0.0.0.0:{port}");
     let listener = tokio::net::TcpListener::bind(&address)
         .await
