@@ -77,6 +77,8 @@ struct CopyQueryJson {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct SelectQueryJson {
+    table_name: Option<String>,
+    #[serde(default)]
     column_clauses: Vec<ColumnReferenceJson>,
     limit_clause: Option<LimitJson>,
 }
@@ -102,7 +104,7 @@ enum RequestType {
     },
     Select {
         table: String,
-        columns: Vec<String>,
+        columns: Option<Vec<String>>,
         limit: Option<usize>,
     },
 }
@@ -216,7 +218,14 @@ impl ServerState {
                 table,
                 columns,
                 limit,
-            } => select(&self.metastore, &self.data_dir, &table, &columns, limit).map(Some),
+            } => select(
+                &self.metastore,
+                &self.data_dir,
+                &table,
+                columns.as_deref(),
+                limit,
+            )
+            .map(Some),
         };
 
         let mut queries = self.queries();
@@ -542,6 +551,20 @@ fn parse_select(definition: &Value) -> Result<RequestType, String> {
         Ok(query) => query,
         Err(e) => return Err(format!("invalid SELECT query: {e}")),
     };
+
+    let mut limit = None;
+    if let Some(clause) = query.limit_clause {
+        limit = Some(clause.limit);
+    }
+
+    if let Some(table) = query.table_name {
+        return Ok(RequestType::Select {
+            table,
+            columns: None,
+            limit,
+        });
+    }
+
     let Some(first) = query.column_clauses.first() else {
         return Err("SELECT needs at least one column".to_string());
     };
@@ -555,14 +578,9 @@ fn parse_select(definition: &Value) -> Result<RequestType, String> {
         columns.push(clause.column_name);
     }
 
-    let mut limit = None;
-    if let Some(clause) = query.limit_clause {
-        limit = Some(clause.limit);
-    }
-
     Ok(RequestType::Select {
         table,
-        columns,
+        columns: Some(columns),
         limit,
     })
 }

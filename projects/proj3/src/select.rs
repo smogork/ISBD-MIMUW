@@ -9,7 +9,7 @@ pub fn select(
     metastore: &Metastore,
     data_dir: &Path,
     table_name: &str,
-    columns: &[String],
+    columns: Option<&[String]>,
     limit: Option<usize>,
 ) -> Result<Vec<Batch>> {
     let schema = metastore.snapshot();
@@ -18,11 +18,20 @@ pub fn select(
         .with_context(|| format!("table {table_name} not found"))?;
 
     let mut indices: Vec<usize> = Vec::new();
-    for name in columns {
-        let index = table
-            .find_column(name)
-            .with_context(|| format!("column {name} not found in table {table_name}"))?;
-        indices.push(index);
+    match columns {
+        Some(names) => {
+            for name in names {
+                let index = table
+                    .find_column(name)
+                    .with_context(|| format!("column {name} not found in table {table_name}"))?;
+                indices.push(index);
+            }
+        }
+        None => {
+            for i in 0..table.columns.len() {
+                indices.push(i);
+            }
+        }
     }
 
     let mut batches: Vec<Batch> = Vec::new();
