@@ -6,7 +6,7 @@ edition = "2024"
 [dependencies]
 uuid = { version = "1.29.3", features = ["v4", "serde"] }
 proj2 = { path = "../proj2" }
-serde = { version = "1.0.229", features = ["derive"] }
+serde = { version = "1.0.229", features = ["derive", "rc"] }
 serde_json = "1.0.154"
 arc-swap = "1.9.5"
 csv = "1.4.0"

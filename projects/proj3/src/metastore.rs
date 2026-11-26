@@ -8,7 +8,7 @@ use std::{
 use anyhow::{Context, Result, bail};
 use arc_swap::ArcSwap;
 
-use crate::schema::{ColumnMeta, Schema, TableId, TableMeta};
+use crate::schema::{ColumnMeta, DataFile, Schema, TableId, TableMeta};
 
 pub struct Metastore {
     dir: PathBuf,
@@ -75,11 +75,15 @@ impl Metastore {
         let _guard = self.writer.lock().unwrap_or_else(PoisonError::into_inner);
         let mut next = Schema::clone(&self.current.load());
 
-        if next.tables.remove(&tid).is_none() {
+        let Some(removed) = next.tables.remove(&tid) else {
             bail!("table {tid} not found");
-        }
+        };
+        self.save(next)?;
 
-        self.save(next)
+        for file in &removed.backing_files {
+            file.delete_on_drop(&self.dir);
+        }
+        Ok(())
     }
 
     pub fn add_files(&self, tid: TableId, files: Vec<PathBuf>) -> Result<()> {
@@ -89,7 +93,9 @@ impl Metastore {
         let Some(table) = next.tables.get_mut(&tid) else {
             bail!("table {tid} no longer exists");
         };
-        table.backing_files.extend(files);
+        for path in files {
+            table.backing_files.push(Arc::new(DataFile::new(path)));
+        }
 
         self.save(next)
     }

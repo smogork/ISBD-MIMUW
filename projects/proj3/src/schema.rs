@@ -1,4 +1,9 @@
-use std::{collections::HashMap, path::PathBuf};
+use std::{
+    collections::HashMap,
+    fs,
+    path::{Path, PathBuf},
+    sync::{Arc, OnceLock},
+};
 
 use proj2::DataType;
 use serde::{Deserialize, Serialize};
@@ -23,7 +28,40 @@ pub struct TableMeta {
     pub name: String,
     pub columns: Vec<ColumnMeta>,
     // relative to /data
-    pub backing_files: Vec<PathBuf>,
+    pub backing_files: Vec<Arc<DataFile>>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct DataFile {
+    pub path: PathBuf,
+    #[serde(skip)]
+    delete_on_drop: OnceLock<PathBuf>,
+}
+
+impl DataFile {
+    pub fn new(path: PathBuf) -> DataFile {
+        DataFile {
+            path,
+            delete_on_drop: OnceLock::new(),
+        }
+    }
+
+    pub fn delete_on_drop(&self, data_dir: &Path) {
+        let _ = self.delete_on_drop.set(data_dir.join(&self.path));
+    }
+}
+
+impl Drop for DataFile {
+    fn drop(&mut self) {
+        let Some(full) = self.delete_on_drop.get() else {
+            return;
+        };
+        let _ = fs::remove_file(full);
+        if let Some(dir) = full.parent() {
+            let _ = fs::remove_dir(dir);
+        }
+    }
 }
 
 impl TableMeta {

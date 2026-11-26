@@ -41,10 +41,10 @@ pub fn select(
         if remaining == 0 {
             break;
         }
-        let bytes = fs::read(data_dir.join(file))
-            .with_context(|| format!("cannot read data file {}", file.display()))?;
+        let bytes = fs::read(data_dir.join(&file.path))
+            .with_context(|| format!("cannot read data file {}", file.path.display()))?;
         let reader = FileReader::new(&bytes)
-            .with_context(|| format!("cannot parse data file {}", file.display()))?;
+            .with_context(|| format!("cannot parse data file {}", file.path.display()))?;
 
         for group in 0..reader.footer.group_rows.len() {
             if remaining == 0 {
@@ -58,7 +58,7 @@ pub fn select(
                 let mut buffer = ColumnBuffer::new(DataType::from(table.columns[index].typ));
                 reader
                     .read_column(group, index, &mut buffer)
-                    .with_context(|| format!("cannot read data file {}", file.display()))?;
+                    .with_context(|| format!("cannot read data file {}", file.path.display()))?;
                 batch.columns.push(buffer);
             }
             if batch.rows > remaining {
