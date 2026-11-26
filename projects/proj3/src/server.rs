@@ -127,6 +127,15 @@ enum QueryStatus {
     Failed,
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct QueryJson {
+    query_id: QueryId,
+    status: QueryStatus,
+    is_result_available: bool,
+    query_definition: Value,
+}
+
 struct Query {
     definition: Value,
     status: QueryStatus,
@@ -217,7 +226,7 @@ pub fn router(state: Arc<ServerState>) -> Router {
         .route("/tables", get(get_tables))
         .route("/table/{table_id}", get(get_table).delete(delete_table))
         .route("/table", put(create_table))
-        .route("/query/{query_id}", get(not_implemented))
+        .route("/query/{query_id}", get(get_query))
         .route("/query", post(submit_query))
         .route("/result/{query_id}", get(not_implemented))
         .route("/error/{query_id}", get(not_implemented))
@@ -350,6 +359,32 @@ async fn submit_query(
     tokio::task::spawn_blocking(move || state_clone.run(id, req_type));
 
     Ok(Json(id))
+}
+
+async fn get_query(
+    State(state): State<Arc<ServerState>>,
+    Path(query_id): Path<String>,
+) -> Result<Json<QueryJson>, ErrorResponse> {
+    let Ok(id) = QueryId::parse_str(&query_id) else {
+        return Err(error(
+            StatusCode::NOT_FOUND,
+            format!("query {query_id} not found"),
+        ));
+    };
+    let queries = state.queries();
+    let Some(query) = queries.get(&id) else {
+        return Err(error(
+            StatusCode::NOT_FOUND,
+            format!("query {query_id} not found"),
+        ));
+    };
+
+    Ok(Json(QueryJson {
+        query_id: id,
+        status: query.status,
+        is_result_available: query.result.is_some(),
+        query_definition: query.definition.clone(),
+    }))
 }
 
 fn parse_request_type(definition: &Value) -> Result<RequestType, String> {
