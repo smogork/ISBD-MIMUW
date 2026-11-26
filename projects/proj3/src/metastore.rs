@@ -2,9 +2,10 @@ use std::{
     fs::{self, File},
     io::{BufReader, BufWriter, Write},
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, PoisonError},
 };
 
+use anyhow::{Context, Result, bail};
 use arc_swap::ArcSwap;
 
 use crate::schema::{ColumnMeta, Schema, TableId, TableMeta};
@@ -16,23 +17,44 @@ pub struct Metastore {
 }
 
 impl Metastore {
-    pub fn open(dir: PathBuf) -> Metastore {
-        fs::create_dir_all(&dir).unwrap();
-        let schema = load(&dir);
-        Metastore {
+    pub fn open(dir: PathBuf) -> Result<Metastore> {
+        fs::create_dir_all(&dir)
+            .with_context(|| format!("cannot create directory {}", dir.display()))?;
+        let schema = load(&dir)?;
+        Ok(Metastore {
             dir,
             current: ArcSwap::from_pointee(schema),
             writer: Mutex::new(()),
-        }
+        })
     }
 
     pub fn snapshot(&self) -> Arc<Schema> {
         self.current.load_full()
     }
 
-    pub fn create_table(&self, name: String, columns: Vec<ColumnMeta>) -> TableId {
-        let _guard = self.writer.lock().unwrap();
+    pub fn create_table(&self, name: String, columns: Vec<ColumnMeta>) -> Result<TableId> {
+        let _guard = self.writer.lock().unwrap_or_else(PoisonError::into_inner);
         let mut next = Schema::clone(&self.current.load());
+
+        if name.is_empty() {
+            bail!("table name is empty");
+        }
+        if next.find_table(&name).is_some() {
+            bail!("table {name} already exists");
+        }
+        if columns.is_empty() {
+            bail!("table {name} has no columns");
+        }
+        for (i, column) in columns.iter().enumerate() {
+            if column.name.is_empty() {
+                bail!("column name is empty");
+            }
+            for other in &columns[..i] {
+                if other.name == column.name {
+                    bail!("duplicate column {}", column.name);
+                }
+            }
+        }
 
         let tid = TableId::new_v4();
         next.tables.insert(
@@ -45,51 +67,61 @@ impl Metastore {
             },
         );
 
-        self.save(next);
-        tid
+        self.save(next)?;
+        Ok(tid)
     }
 
-    pub fn drop_table(&self, tid: TableId) {
-        let _guard = self.writer.lock().unwrap();
+    pub fn drop_table(&self, tid: TableId) -> Result<()> {
+        let _guard = self.writer.lock().unwrap_or_else(PoisonError::into_inner);
         let mut next = Schema::clone(&self.current.load());
 
-        next.tables.remove(&tid);
+        if next.tables.remove(&tid).is_none() {
+            bail!("table {tid} not found");
+        }
 
-        self.save(next);
+        self.save(next)
     }
 
-    pub fn add_files(&self, tid: TableId, files: Vec<PathBuf>) {
-        let _guard = self.writer.lock().unwrap();
+    pub fn add_files(&self, tid: TableId, files: Vec<PathBuf>) -> Result<()> {
+        let _guard = self.writer.lock().unwrap_or_else(PoisonError::into_inner);
         let mut next = Schema::clone(&self.current.load());
 
-        let table = next.tables.get_mut(&tid).unwrap();
+        let Some(table) = next.tables.get_mut(&tid) else {
+            bail!("table {tid} no longer exists");
+        };
         table.backing_files.extend(files);
 
-        self.save(next);
+        self.save(next)
     }
 
-    fn save(&self, mut next: Schema) {
+    fn save(&self, mut next: Schema) -> Result<()> {
         next.epoch += 1;
 
         // fsync rename trick
         let tmp = self.dir.join("metastore.json.tmp");
-        let file = File::create(&tmp).unwrap();
+        let file = File::create(&tmp).context("cannot create metastore temp file")?;
         let mut writer = BufWriter::new(&file);
-        serde_json::to_writer(&mut writer, &next).unwrap();
-        writer.flush().unwrap();
-        file.sync_all().unwrap();
-        fs::rename(&tmp, self.dir.join("metastore.json")).unwrap();
-        File::open(&self.dir).unwrap().sync_all().unwrap();
+        serde_json::to_writer(&mut writer, &next).context("cannot serialize metastore")?;
+        writer.flush().context("cannot write metastore")?;
+        file.sync_all().context("cannot sync metastore")?;
+        fs::rename(&tmp, self.dir.join("metastore.json"))
+            .context("cannot replace metastore file")?;
+        File::open(&self.dir)
+            .and_then(|dir| dir.sync_all())
+            .context("cannot sync metastore directory")?;
 
         self.current.store(Arc::new(next));
+        Ok(())
     }
 }
 
-fn load(dir: &Path) -> Schema {
+fn load(dir: &Path) -> Result<Schema> {
     let path = dir.join("metastore.json");
     if !path.exists() {
-        return Schema::default();
+        return Ok(Schema::default());
     }
-    let file = File::open(path).unwrap();
-    serde_json::from_reader(BufReader::new(file)).unwrap()
+    let file = File::open(&path).with_context(|| format!("cannot open {}", path.display()))?;
+    let schema = serde_json::from_reader(BufReader::new(file))
+        .with_context(|| format!("cannot parse {}", path.display()))?;
+    Ok(schema)
 }

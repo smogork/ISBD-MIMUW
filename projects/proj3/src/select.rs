@@ -1,17 +1,29 @@
 use std::{fs, path::Path};
 
-use proj2::{Batch, ColumnBuffer, FileReader};
+use anyhow::{Context, Result};
+use proj2::{Batch, ColumnBuffer, DataType, FileReader};
 
 use crate::metastore::Metastore;
 
-pub fn select_all(
+pub fn select(
     metastore: &Metastore,
     data_dir: &Path,
     table_name: &str,
+    columns: &[String],
     limit: Option<usize>,
-) -> Vec<Batch> {
+) -> Result<Vec<Batch>> {
     let schema = metastore.snapshot();
-    let table = schema.find_table(table_name);
+    let table = schema
+        .find_table(table_name)
+        .with_context(|| format!("table {table_name} not found"))?;
+
+    let mut indices: Vec<usize> = Vec::new();
+    for name in columns {
+        let index = table
+            .find_column(name)
+            .with_context(|| format!("column {name} not found in table {table_name}"))?;
+        indices.push(index);
+    }
 
     let mut batches: Vec<Batch> = Vec::new();
     let mut remaining = limit.unwrap_or(usize::MAX);
@@ -20,15 +32,26 @@ pub fn select_all(
         if remaining == 0 {
             break;
         }
-        let bytes = fs::read(data_dir.join(file)).unwrap();
-        let reader = FileReader::new(&bytes).unwrap();
+        let bytes = fs::read(data_dir.join(file))
+            .with_context(|| format!("cannot read data file {}", file.display()))?;
+        let reader = FileReader::new(&bytes)
+            .with_context(|| format!("cannot parse data file {}", file.display()))?;
 
         for group in 0..reader.footer.group_rows.len() {
             if remaining == 0 {
                 break;
             }
-            let mut batch = Batch::default();
-            reader.read_batch(group, &mut batch).unwrap();
+            let mut batch = Batch {
+                rows: reader.footer.group_rows[group] as usize,
+                columns: Vec::new(),
+            };
+            for &index in &indices {
+                let mut buffer = ColumnBuffer::new(DataType::from(table.columns[index].typ));
+                reader
+                    .read_column(group, index, &mut buffer)
+                    .with_context(|| format!("cannot read data file {}", file.display()))?;
+                batch.columns.push(buffer);
+            }
             if batch.rows > remaining {
                 truncate(&mut batch, remaining);
             }
@@ -37,7 +60,7 @@ pub fn select_all(
         }
     }
 
-    batches
+    Ok(batches)
 }
 
 fn truncate(batch: &mut Batch, rows: usize) {

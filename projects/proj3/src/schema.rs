@@ -12,13 +12,8 @@ pub struct Schema {
 }
 
 impl Schema {
-    pub fn find_table(&self, name: &str) -> &TableMeta {
-        for table in self.tables.values() {
-            if table.name == name {
-                return table;
-            }
-        }
-        panic!("table {name} not found");
+    pub fn find_table(&self, name: &str) -> Option<&TableMeta> {
+        self.tables.values().find(|table| table.name == name)
     }
 }
 
@@ -31,6 +26,17 @@ pub struct TableMeta {
     pub backing_files: Vec<PathBuf>,
 }
 
+impl TableMeta {
+    pub fn find_column(&self, name: &str) -> Option<usize> {
+        for (i, column) in self.columns.iter().enumerate() {
+            if column.name == name {
+                return Some(i);
+            }
+        }
+        None
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ColumnMeta {
     pub name: String,
@@ -38,6 +44,7 @@ pub struct ColumnMeta {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "UPPERCASE")]
 pub enum LogicalType {
     Int64,
     Varchar,

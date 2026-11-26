@@ -1,22 +1,18 @@
 use std::path::Path;
 
+use anyhow::Result;
 use proj3::{
     copy::copy_csv,
     metastore::Metastore,
     schema::{ColumnMeta, LogicalType},
-    select::select_all,
+    select::select,
 };
 
-fn main() {
+fn main() -> Result<()> {
     let dir = Path::new("metastore");
-    let metastore = Metastore::open(dir.to_path_buf());
+    let metastore = Metastore::open(dir.to_path_buf())?;
 
-    if !metastore
-        .snapshot()
-        .tables
-        .values()
-        .any(|t| t.name == "users")
-    {
+    if metastore.snapshot().find_table("users").is_none() {
         metastore.create_table(
             "users".to_string(),
             vec![
@@ -29,7 +25,7 @@ fn main() {
                     typ: LogicalType::Varchar,
                 },
             ],
-        );
+        )?;
     }
 
     copy_csv(
@@ -39,13 +35,15 @@ fn main() {
         "users",
         true,
         Some(vec!["id".to_string(), "name".to_string()]),
-    );
+    )?;
 
-    let batches = select_all(&metastore, dir, "users", Some(99));
+    let columns = vec!["id".to_string(), "name".to_string()];
+    let batches = select(&metastore, dir, "users", &columns, Some(99))?;
     for batch in &batches {
         for i in 0..batch.rows {
             let row = batch.row(i);
             println!("{} {}", row.int64(0), row.varchar(1));
         }
     }
+    Ok(())
 }
