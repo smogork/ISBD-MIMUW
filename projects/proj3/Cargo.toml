@@ -11,3 +11,5 @@ serde_json = "1.0.154"
 arc-swap = "1.9.5"
 csv = "1.4.0"
 anyhow = "1.0.105"
+axum = "0.8.9"
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "net"] }

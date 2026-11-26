@@ -1,49 +1,22 @@
-use std::path::Path;
+use std::{env, path::PathBuf, sync::Arc};
 
-use anyhow::Result;
-use proj3::{
-    copy::copy_csv,
-    metastore::Metastore,
-    schema::{ColumnMeta, LogicalType},
-    select::select,
-};
+use anyhow::{Context, Result};
+use proj3::{metastore::Metastore, server::router};
 
-fn main() -> Result<()> {
-    let dir = Path::new("metastore");
-    let metastore = Metastore::open(dir.to_path_buf())?;
+#[tokio::main]
+async fn main() -> Result<()> {
+    let args: Vec<String> = env::args().collect();
+    let data_dir = args.get(1).map_or("metastore", |s| s.as_str());
+    let port = args.get(2).map_or("8080", |s| s.as_str());
 
-    if metastore.snapshot().find_table("users").is_none() {
-        metastore.create_table(
-            "users".to_string(),
-            vec![
-                ColumnMeta {
-                    name: "id".to_string(),
-                    typ: LogicalType::Int64,
-                },
-                ColumnMeta {
-                    name: "name".to_string(),
-                    typ: LogicalType::Varchar,
-                },
-            ],
-        )?;
-    }
-
-    copy_csv(
-        &metastore,
-        dir,
-        Path::new("data/users.csv"),
-        "users",
-        true,
-        Some(vec!["id".to_string(), "name".to_string()]),
-    )?;
-
-    let columns = vec!["id".to_string(), "name".to_string()];
-    let batches = select(&metastore, dir, "users", &columns, Some(99))?;
-    for batch in &batches {
-        for i in 0..batch.rows {
-            let row = batch.row(i);
-            println!("{} {}", row.int64(0), row.varchar(1));
-        }
-    }
+    let metastore = Arc::new(Metastore::open(PathBuf::from(data_dir))?);
+    let address = format!("0.0.0.0:{port}");
+    let listener = tokio::net::TcpListener::bind(&address)
+        .await
+        .with_context(|| format!("cannot listen on {address}"))?;
+    println!("listening on {address}, data in {data_dir}");
+    axum::serve(listener, router(metastore))
+        .await
+        .context("server failed")?;
     Ok(())
 }
