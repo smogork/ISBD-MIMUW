@@ -41,8 +41,11 @@ pub fn select(
         if remaining == 0 {
             break;
         }
-        let bytes = fs::read(data_dir.join(&file.path))
-            .with_context(|| format!("cannot read data file {}", file.path.display()))?;
+        let handle = fs::File::open(data_dir.join(&file.path))
+            .with_context(|| format!("cannot open data file {}", file.path.display()))?;
+        // SAFETY: we are sole reader of the file
+        let bytes = unsafe { memmap2::Mmap::map(&handle) }
+            .with_context(|| format!("cannot map data file {}", file.path.display()))?;
         let reader = FileReader::new(&bytes)
             .with_context(|| format!("cannot parse data file {}", file.path.display()))?;
 

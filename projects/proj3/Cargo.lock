@@ -360,6 +360,7 @@ dependencies = [
  "arc-swap",
  "axum",
  "csv",
+ "memmap2",
  "proj2",
  "serde",
  "serde_json",
