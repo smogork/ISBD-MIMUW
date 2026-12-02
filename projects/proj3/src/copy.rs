@@ -21,14 +21,13 @@ pub fn copy_csv(
         .find_table(table_name)
         .with_context(|| format!("table {table_name} not found"))?;
 
-    let mut targets: Vec<usize> = Vec::new();
+    let mut targets: Vec<Option<usize>> = Vec::new();
+    let exact_width = destination_columns.is_none();
     match destination_columns {
         Some(names) => {
             for name in &names {
-                let index = table
-                    .find_column(name)
-                    .with_context(|| format!("column {name} not found in table {table_name}"))?;
-                if targets.contains(&index) {
+                let index = table.find_column(name);
+                if index.is_some() && targets.contains(&index) {
                     bail!("column {name} is listed twice");
                 }
                 targets.push(index);
@@ -36,15 +35,17 @@ pub fn copy_csv(
         }
         None => {
             for i in 0..table.columns.len() {
-                targets.push(i);
+                targets.push(Some(i));
             }
         }
     }
-    if targets.len() != table.columns.len() {
-        bail!(
-            "destination columns must cover all {} columns of table {table_name}",
-            table.columns.len()
-        );
+    for (i, column) in table.columns.iter().enumerate() {
+        if !targets.contains(&Some(i)) {
+            bail!(
+                "column {} of table {table_name} has no source column in the csv",
+                column.name
+            );
+        }
     }
 
     fs::create_dir_all(data_dir.join(table.tid.to_string()))
@@ -52,7 +53,7 @@ pub fn copy_csv(
     let file = PathBuf::from(format!("{}/{}.parkiet", table.tid, uuid::Uuid::new_v4()));
     let path = data_dir.join(&file);
 
-    if let Err(e) = write_file(table, &targets, csv_path, has_header, &path) {
+    if let Err(e) = write_file(table, &targets, exact_width, csv_path, has_header, &path) {
         let _ = fs::remove_file(&path);
         return Err(e);
     }
@@ -65,7 +66,8 @@ pub fn copy_csv(
 
 fn write_file(
     table: &TableMeta,
-    targets: &[usize],
+    targets: &[Option<usize>],
+    exact_width: bool,
     csv_path: &Path,
     has_header: bool,
     path: &Path,
@@ -91,15 +93,18 @@ fn write_file(
     for record in reader.records() {
         let record = record.context("cannot read csv")?;
         let line = record.position().map_or(0, |p| p.line());
-        for i in 0..targets.len() {
-            let Some(value) = record.get(i) else {
-                bail!(
-                    "line {line}: expected {} fields, found {}",
-                    targets.len(),
-                    record.len()
-                );
+        if record.len() < targets.len() || (exact_width && record.len() > targets.len()) {
+            bail!(
+                "line {line}: expected {} fields, found {}",
+                targets.len(),
+                record.len()
+            );
+        }
+        for (value, target) in record.iter().zip(targets) {
+            let Some(index) = target else {
+                continue;
             };
-            match &mut buffers[targets[i]] {
+            match &mut buffers[*index] {
                 ColumnBuffer::Int64(values) => {
                     let number: i64 = value
                         .trim()
