@@ -131,6 +131,13 @@ enum QueryStatus {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+struct ShallowQueryJson {
+    query_id: QueryId,
+    status: QueryStatus,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct QueryJson {
     query_id: QueryId,
     status: QueryStatus,
@@ -250,6 +257,7 @@ pub fn router(state: Arc<ServerState>) -> Router {
         .route("/tables", get(get_tables))
         .route("/table/{table_id}", get(get_table).delete(delete_table))
         .route("/table", put(create_table))
+        .route("/queries", get(get_queries))
         .route("/query/{query_id}", get(get_query))
         .route("/query", post(submit_query))
         .route("/result/{query_id}", get(get_result))
@@ -383,6 +391,18 @@ async fn submit_query(
     tokio::task::spawn_blocking(move || state_clone.run(id, req_type));
 
     Ok(Json(id))
+}
+
+async fn get_queries(State(state): State<Arc<ServerState>>) -> Json<Vec<ShallowQueryJson>> {
+    let queries = state.queries();
+    let mut list = Vec::new();
+    for (id, query) in queries.iter() {
+        list.push(ShallowQueryJson {
+            query_id: *id,
+            status: query.status,
+        });
+    }
+    Json(list)
 }
 
 async fn get_query(
