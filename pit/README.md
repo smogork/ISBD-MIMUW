@@ -62,7 +62,7 @@ TEST_ASYNC=true go test ./tests -v
 
 Use it to make tests faster.
 When debugging a problem, it's better to run sequentially.
-It excludes concerrency problems.
+It excludes concurrency problems.
 
 ## Stress Tests
 
@@ -74,9 +74,6 @@ Set memory accessigle by your DB to validate it's capabilities.
 ```bash
 # Run with 10MB memory limit
 go test ./tests -run "TestStress" -db-memory 10485760 -v
-
-# Run with 100MB memory limit  
-go test ./tests -run "TestStress" -db-memory 104857600 -v
 
 # Using environment variable (bytes)
 DB_MEMORY=10485760 go test ./tests -run "TestStress" -v

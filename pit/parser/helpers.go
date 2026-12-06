@@ -54,7 +54,7 @@ func guessTableNames(cols []openapi.ColumnExpression, from []string) ([]openapi.
 }
 
 // buildQuery constructs an openapi.SelectQuery from parsed components
-func buildQuery(columns, from, where, orderBy, limit interface{}) (*openapi.SelectQuery, error) {
+func buildQuery(columns, from, where, groupBy, orderBy, limit interface{}) (*openapi.SelectQuery, error) {
 	guessedColRefences, err := guessTableNames(columns.([]openapi.ColumnExpression), from.([]string))
 	if err != nil {
 		return nil, err
@@ -72,6 +72,15 @@ func buildQuery(columns, from, where, orderBy, limit interface{}) (*openapi.Sele
 		}
 
 		query.WhereClause = expr
+	}
+
+	if groupBy != nil {
+		guessedGroupBy, err := guessTableNames(groupBy.([]openapi.ColumnExpression), from.([]string))
+		if err != nil {
+			return nil, err
+		}
+
+		query.GroupByClause = guessedGroupBy
 	}
 
 	if orderBy != nil {

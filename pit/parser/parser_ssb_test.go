@@ -62,7 +62,7 @@ MOdified a little bit to be compatible with ISBD language
 */
 
 const q1_1 = `SELECT
-    sum(LO_EXTENDEDPRICE * LO_DISCOUNT)
+    SUM(LO_EXTENDEDPRICE * LO_DISCOUNT)
 FROM
     lineorder_flat
 WHERE
@@ -72,7 +72,8 @@ WHERE
     AND LO_QUANTITY < 25;`
 
 const q1_2 = `SELECT
-    sum(LO_EXTENDEDPRICE * LO_DISCOUNT)
+    SUM(LO_EXTENDEDPRICE * LO_DISCOUNT),
+	LO_QUALITY
 FROM
     lineorder_flat
 WHERE
@@ -83,7 +84,7 @@ WHERE
     AND LO_QUANTITY <= 35;`
 
 const q1_3 = `SELECT
-    sum(LO_EXTENDEDPRICE * LO_DISCOUNT)
+    SUM(LO_EXTENDEDPRICE * LO_DISCOUNT)
 FROM
     lineorder_flat
 WHERE
@@ -95,7 +96,7 @@ WHERE
     AND LO_QUANTITY <= 35;`
 
 const q2_1 = `SELECT
-    sum(LO_REVENUE),
+    SUM(LO_REVENUE),
     D_YEAR,
     P_BRAND
 FROM lineorder_flat
@@ -106,11 +107,11 @@ GROUP BY
     D_YEAR,
     P_BRAND
 ORDER BY
-    D_YEAR,
-    P_BRAND;`
+    1 ASC,
+    2 ASC;`
 
 const q2_2 = `SELECT
-    sum(LO_REVENUE),
+    SUM(LO_REVENUE),
     D_YEAR,
     P_BRAND
 FROM lineorder_flat
@@ -120,11 +121,11 @@ GROUP BY
     D_YEAR,
     P_BRAND
 ORDER BY
-    D_YEAR,
-    P_BRAND;`
+    1 ASC,
+    2 ASC;`
 
 const q2_3 = `SELECT
-    sum(LO_REVENUE),
+    SUM(LO_REVENUE),
     D_YEAR,
     P_BRAND
 FROM lineorder_flat
@@ -133,14 +134,14 @@ GROUP BY
     D_YEAR,
     P_BRAND
 ORDER BY
-    D_YEAR,
-    P_BRAND;`
+    1 ASC,
+    2 ASC;`
 
 const q3_1 = `SELECT
     C_NATION,
     S_NATION,
     D_YEAR,
-    sum(LO_REVENUE)
+    SUM(LO_REVENUE)
 FROM lineorder_flat
 WHERE
     C_REGION = 'ASIA'
@@ -152,14 +153,14 @@ GROUP BY
     S_NATION,
     D_YEAR
 ORDER BY
-    D_YEAR ASC,
-    sum(LO_REVENUE) DESC;`
+    2 ASC,
+    3 DESC;`
 
 const q3_2 = `SELECT
     C_CITY,
     S_CITY,
     D_YEAR,
-    sum(LO_REVENUE)
+    SUM(LO_REVENUE)
 FROM lineorder_flat
 WHERE
     C_NATION = 'UNITED STATES'
@@ -171,14 +172,14 @@ GROUP BY
     S_CITY,
     D_YEAR
 ORDER BY
-    D_YEAR ASC,
-    sum(LO_REVENUE) DESC;`
+    2 ASC,
+    3 DESC;`
 
 const q3_3 = `SELECT
     C_CITY,
     S_CITY,
     D_YEAR,
-    sum(LO_REVENUE)
+    SUM(LO_REVENUE)
 FROM lineorder_flat
 WHERE
     (C_CITY = 'UNITED KI1' OR C_CITY = 'UNITED KI5')
@@ -190,14 +191,14 @@ GROUP BY
     S_CITY,
     D_YEAR
 ORDER BY
-    D_YEAR ASC,
-    sum(LO_REVENUE) DESC;`
+    2 ASC,
+    3 DESC;`
 
 const q3_4 = `SELECT
     C_CITY,
     S_CITY,
     D_YEAR,
-    sum(LO_REVENUE)
+    SUM(LO_REVENUE)
 FROM lineorder_flat
 WHERE
     (C_CITY = 'UNITED KI1' OR C_CITY = 'UNITED KI5')
@@ -208,47 +209,48 @@ GROUP BY
     S_CITY,
     D_YEAR
 ORDER BY
-    D_YEAR ASC,
-    sum(LO_REVENUE) DESC;`
+    2 ASC,
+    3 DESC;`
 
 const q4_1 = `SELECT
     D_YEAR,
     C_NATION,
-    sum(LO_REVENUE - LO_SUPPLYCOST)
+    SUM(LO_REVENUE - LO_SUPPLYCOST)
 FROM lineorder_flat
-WHERE C_REGION = 'AMERICA' AND S_REGION = 'AMERICA' AND (P_MFGR = 'MFGR#1' OR P_MFGR = 'MFGR#2')
+WHERE (P_MFGR = 'MFGR#1' OR P_MFGR = 'MFGR#2')
+	AND C_REGION = 'AMERICA' AND S_REGION = 'AMERICA' 
 GROUP BY
     D_YEAR,
     C_NATION
 ORDER BY
-    D_YEAR ASC,
-    C_NATION ASC;`
+    0 ASC,
+    1 ASC;`
 
 const q4_2 = `SELECT
     D_YEAR,
     S_NATION,
     P_CATEGORY,
-    sum(LO_REVENUE - LO_SUPPLYCOST)
+    SUM(LO_REVENUE - LO_SUPPLYCOST)
 FROM lineorder_flat
 WHERE
     C_REGION = 'AMERICA'
-    AND S_REGION = 'AMERICA'
     AND (year = 1997 OR year = 1998)
     AND (P_MFGR = 'MFGR#1' OR P_MFGR = 'MFGR#2')
+	AND S_REGION = 'AMERICA'
 GROUP BY
     D_YEAR,
     S_NATION,
     P_CATEGORY
 ORDER BY
-    D_YEAR ASC,
-    S_NATION ASC,
-    P_CATEGORY ASC;`
+    0 ASC,
+    1 ASC,
+    2 ASC;`
 
 const q4_3 = `SELECT
     D_YEAR,
     S_CITY,
     P_BRAND,
-    sum(LO_REVENUE - LO_SUPPLYCOST)
+    SUM(LO_REVENUE - LO_SUPPLYCOST)
 FROM
     lineorder_flat
 WHERE
@@ -261,9 +263,9 @@ GROUP BY
     S_CITY,
     P_BRAND
 ORDER BY
-    D_YEAR ASC,
-    S_CITY ASC,
-    P_BRAND ASC;`
+    0 ASC,
+    1 ASC,
+    2 ASC;`
 
 func TestSSBDenormalizedQueries(t *testing.T) {
 	var tests = []struct {
@@ -286,10 +288,12 @@ func TestSSBDenormalizedQueries(t *testing.T) {
 	}
 
 	for _, tt := range tests {
-		_, err := ParseSQL(tt.query_string)
-		if err != nil {
-			t.Fatalf("Cannot parse query %s: %v", tt.query_name, err)
-		}
+		t.Run(tt.query_name, func(t *testing.T) {
+			_, err := ParseSQL(tt.query_string)
+			if err != nil {
+				t.Fatalf("Cannot parse query %s: %v", tt.query_name, err)
+			}
+		})
 
 		// Print parsed query
 	}
