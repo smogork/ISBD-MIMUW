@@ -3,7 +3,7 @@ info:
   title: MIMUW ISBD database system
   description: |-
     This file describes interface between DBMS system and user.
-  version: 2.1.0
+  version: 2.2.0
 tags:
   - name: schema
     description: Endpoints used to access schema structure

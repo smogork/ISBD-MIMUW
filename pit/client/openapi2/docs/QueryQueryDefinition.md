@@ -6,6 +6,7 @@ Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **ColumnClauses** | [**[]ColumnExpression**](ColumnExpression.md) |  | 
 **WhereClause** | Pointer to [**ColumnExpression**](ColumnExpression.md) |  | [optional] 
+**GroupByClause** | Pointer to [**[]ColumnExpression**](ColumnExpression.md) |  | [optional] 
 **OrderByClause** | Pointer to [**[]OrderByExpression**](OrderByExpression.md) |  | [optional] 
 **LimitClause** | Pointer to [**LimitExpression**](LimitExpression.md) |  | [optional] 
 **SourceFilepath** | **string** | Path to source CSV file (filepath in perspective of running server! NOT client) | 
@@ -76,6 +77,31 @@ SetWhereClause sets WhereClause field to given value.
 `func (o *QueryQueryDefinition) HasWhereClause() bool`
 
 HasWhereClause returns a boolean if a field has been set.
+
+### GetGroupByClause
+
+`func (o *QueryQueryDefinition) GetGroupByClause() []ColumnExpression`
+
+GetGroupByClause returns the GroupByClause field if non-nil, zero value otherwise.
+
+### GetGroupByClauseOk
+
+`func (o *QueryQueryDefinition) GetGroupByClauseOk() (*[]ColumnExpression, bool)`
+
+GetGroupByClauseOk returns a tuple with the GroupByClause field if it's non-nil, zero value otherwise
+and a boolean to check if the value has been set.
+
+### SetGroupByClause
+
+`func (o *QueryQueryDefinition) SetGroupByClause(v []ColumnExpression)`
+
+SetGroupByClause sets GroupByClause field to given value.
+
+### HasGroupByClause
+
+`func (o *QueryQueryDefinition) HasGroupByClause() bool`
+
+HasGroupByClause returns a boolean if a field has been set.
 
 ### GetOrderByClause
 
