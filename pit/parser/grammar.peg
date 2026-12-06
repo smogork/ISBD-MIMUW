@@ -193,7 +193,7 @@ Identifier <- !ReservedWord [a-zA-Z_] [a-zA-Z0-9_]* {
     return string(c.text), nil
 }
 
-ReservedWord <- ( SELECT_K / FROM_K / WHERE_K / ORDER_K / BY_K / ASC_K / DESC_K / 
+ReservedWord <- ( SELECT_K / FROM_K / WHERE_K / ORDER_K / GROUP_K / BY_K / ASC_K / DESC_K /
                  LIMIT_K / AND_K / OR_K / NOT_K / TRUE_K / FALSE_K /
                  STRLEN_K / CONCAT_K / UPPER_K / LOWER_K / REPLACE_K / SUM_K)
 

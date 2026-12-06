@@ -2157,62 +2157,66 @@ var g = &grammar{
 					},
 					&ruleRefExpr{
 						pos:  position{line: 196, col: 59, offset: 6680},
+						name: "GROUP_K",
+					},
+					&ruleRefExpr{
+						pos:  position{line: 196, col: 69, offset: 6690},
 						name: "BY_K",
 					},
 					&ruleRefExpr{
-						pos:  position{line: 196, col: 66, offset: 6687},
+						pos:  position{line: 196, col: 76, offset: 6697},
 						name: "ASC_K",
 					},
 					&ruleRefExpr{
-						pos:  position{line: 196, col: 74, offset: 6695},
+						pos:  position{line: 196, col: 84, offset: 6705},
 						name: "DESC_K",
 					},
 					&ruleRefExpr{
-						pos:  position{line: 197, col: 18, offset: 6722},
+						pos:  position{line: 197, col: 18, offset: 6731},
 						name: "LIMIT_K",
 					},
 					&ruleRefExpr{
-						pos:  position{line: 197, col: 28, offset: 6732},
+						pos:  position{line: 197, col: 28, offset: 6741},
 						name: "AND_K",
 					},
 					&ruleRefExpr{
-						pos:  position{line: 197, col: 36, offset: 6740},
+						pos:  position{line: 197, col: 36, offset: 6749},
 						name: "OR_K",
 					},
 					&ruleRefExpr{
-						pos:  position{line: 197, col: 43, offset: 6747},
+						pos:  position{line: 197, col: 43, offset: 6756},
 						name: "NOT_K",
 					},
 					&ruleRefExpr{
-						pos:  position{line: 197, col: 51, offset: 6755},
+						pos:  position{line: 197, col: 51, offset: 6764},
 						name: "TRUE_K",
 					},
 					&ruleRefExpr{
-						pos:  position{line: 197, col: 60, offset: 6764},
+						pos:  position{line: 197, col: 60, offset: 6773},
 						name: "FALSE_K",
 					},
 					&ruleRefExpr{
-						pos:  position{line: 198, col: 18, offset: 6791},
+						pos:  position{line: 198, col: 18, offset: 6800},
 						name: "STRLEN_K",
 					},
 					&ruleRefExpr{
-						pos:  position{line: 198, col: 29, offset: 6802},
+						pos:  position{line: 198, col: 29, offset: 6811},
 						name: "CONCAT_K",
 					},
 					&ruleRefExpr{
-						pos:  position{line: 198, col: 40, offset: 6813},
+						pos:  position{line: 198, col: 40, offset: 6822},
 						name: "UPPER_K",
 					},
 					&ruleRefExpr{
-						pos:  position{line: 198, col: 50, offset: 6823},
+						pos:  position{line: 198, col: 50, offset: 6832},
 						name: "LOWER_K",
 					},
 					&ruleRefExpr{
-						pos:  position{line: 198, col: 60, offset: 6833},
+						pos:  position{line: 198, col: 60, offset: 6842},
 						name: "REPLACE_K",
 					},
 					&ruleRefExpr{
-						pos:  position{line: 198, col: 72, offset: 6845},
+						pos:  position{line: 198, col: 72, offset: 6854},
 						name: "SUM_K",
 					},
 				},
@@ -2220,14 +2224,14 @@ var g = &grammar{
 		},
 		{
 			name: "Integer",
-			pos:  position{line: 200, col: 1, offset: 6853},
+			pos:  position{line: 200, col: 1, offset: 6862},
 			expr: &actionExpr{
-				pos: position{line: 200, col: 12, offset: 6864},
+				pos: position{line: 200, col: 12, offset: 6873},
 				run: (*parser).callonInteger1,
 				expr: &oneOrMoreExpr{
-					pos: position{line: 200, col: 12, offset: 6864},
+					pos: position{line: 200, col: 12, offset: 6873},
 					expr: &charClassMatcher{
-						pos:        position{line: 200, col: 12, offset: 6864},
+						pos:        position{line: 200, col: 12, offset: 6873},
 						val:        "[0-9]",
 						ranges:     []rune{'0', '9'},
 						ignoreCase: false,
@@ -2239,11 +2243,11 @@ var g = &grammar{
 		{
 			name:        "_",
 			displayName: "\"whitespace\"",
-			pos:         position{line: 204, col: 1, offset: 6917},
+			pos:         position{line: 204, col: 1, offset: 6926},
 			expr: &zeroOrMoreExpr{
-				pos: position{line: 204, col: 19, offset: 6935},
+				pos: position{line: 204, col: 19, offset: 6944},
 				expr: &charClassMatcher{
-					pos:        position{line: 204, col: 19, offset: 6935},
+					pos:        position{line: 204, col: 19, offset: 6944},
 					val:        "[ \\t\\n\\r]",
 					chars:      []rune{' ', '\t', '\n', '\r'},
 					ignoreCase: false,
@@ -2253,11 +2257,11 @@ var g = &grammar{
 		},
 		{
 			name: "EOF",
-			pos:  position{line: 206, col: 1, offset: 6947},
+			pos:  position{line: 206, col: 1, offset: 6956},
 			expr: &notExpr{
-				pos: position{line: 206, col: 8, offset: 6954},
+				pos: position{line: 206, col: 8, offset: 6963},
 				expr: &anyMatcher{
-					line: 206, col: 9, offset: 6955,
+					line: 206, col: 9, offset: 6964,
 				},
 			},
 		},
