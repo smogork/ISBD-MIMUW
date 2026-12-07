@@ -225,8 +225,8 @@ Potok przetwarzania można zrównoleglić poprzez powielenie początkowej częś
 2. **Faza zbierania (Grouping execution lub Sort)**:
    - Operatory połączenia wyników groupby albo sortowania to naturnalne punkty synchonizacyjne.
    - W przypadku posiadania grupowania należy wykonać zbieranie na operacji agregacji.
-   - Jeśli brakuje grupowania sortowanie jest dobrym miejscem.
-   - Jeśli brakuje każdego z nich to operacji Limit jest jedynym pozostałym prawidłowym miejscem synchornizacji.
+   - Jeśli brakuje grupowania, sortowanie jest dobrym miejscem.
+   - Jeśli brakuje każdego z nich, to operacji Limit jest jedynym pozostałym prawidłowym miejscem synchornizacji.
    - W miarę napływu danych operator Sort "puchnie" - gromadzi wszystkie wiersze przed rozpoczęciem sortowania.
 
 3. **Faza końcowa (Limit)**:
@@ -254,7 +254,7 @@ Projekt jest oceniany w skali **30 punktów**, podzielonych na następujące cz�
 
 | Komponent | Punkty | Testy | Opis |
 |-----------|--------|-------|------|
-| **Agregacja i działające zapytania SSB** | 10 pkt | `Test_Aggregation_*`, `TestSSB_*` | Implementacja funkcji agregujących oraz prawidłowe wyniki w testowych zapytaniach SSB|
+| **Agregacja i działające zapytania SSB** | 10 pkt | `Test_Aggregation_*`, `TestSSBCorrectness` | Implementacja funkcji agregujących oraz prawidłowe wyniki w testowych zapytaniach SSB|
 | **Common Subexpression Elimination** | 10 pkt | `TestStress_CSE*` | Optymalizacja eliminacji wspólnych podwyrażeń pomiedzy dwoma projekcjami |
 | **Planowanie i wykonanie zapytań** | 10 pkt | `TestQueryValidation_*`, `TestFunctional_*` | Przygotowanie planu wykonania, walidacja zapytania oraz implementacja potoku przetwarzania |
 
