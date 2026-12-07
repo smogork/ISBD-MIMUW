@@ -7,11 +7,11 @@
       - [Funkcje](#funkcje)
       - [Przykłady wyrażeń kolumnowych](#przykłady-wyrażeń-kolumnowych)
     - [Filtrowanie danych - klauzula `WHERE`](#filtrowanie-danych---klauzula-where)
+    - [Agregacja danych - klauzula `GROUP BY`](#agregacja-danych---klauzula-group-by)
     - [Sortowanie danych](#sortowanie-danych)
     - [Ograniczenie wierszy wynikowych](#ograniczenie-wierszy-wynikowych)
   - [Planowanie i wykonanie zapytania](#planowanie-i-wykonanie-zapytania)
     - [Potok przetwarzania danych (Pipeline)](#potok-przetwarzania-danych-pipeline)
-    - [External Merge Sort](#external-merge-sort)
     - [Common Subexpression Elimination (CSE)](#common-subexpression-elimination-cse)
     - [Zrównoleglenie potoku przetwarzania](#zrównoleglenie-potoku-przetwarzania)
       - [Zasada działania](#zasada-działania)
@@ -19,8 +19,9 @@
   - [Wymagania projektowe](#wymagania-projektowe)
     - [Podział punktów](#podział-punktów)
     - [Ocena projektu](#ocena-projektu)
+    - [Testowanie wydajności - Star Schema Benchmark](#testowanie-wydajności---star-schema-benchmark)
     - [Sugerowane sposoby testowania](#sugerowane-sposoby-testowania)
-      - [Testy External Merge Sort](#testy-external-merge-sort)
+      - [Testy SSB](#testy-ssb)
       - [Testy CSE](#testy-cse)
       - [Testy integracyjne](#testy-integracyjne)
   - [Materiały do przeczytania](#materiały-do-przeczytania)
@@ -74,6 +75,7 @@ Do zaimplementowania są następujące funkcje:
 3. `REPLACE` - przyjmuje 3 argumenty typu `VARCHAR` (`source`, `old`, `new`) i zwraca wartość typu `VARCHAR`. Wynikiem działania funkcji jest zamiana wszystkich wystąpień `old` w ciągu `source` na `new`.
 4. `UPPER` - przyjmuje jeden argument typu `VARCHAR` i zwraca napis z przekształconymi literami małymi w wielkie (zakładamy tylko znaki ASCII).
 5. `LOWER` - przyjmuje jeden argument typu `VARCHAR` i zwraca napis z przekształconymi literami wielkimi w małe (zakładamy tylko znaki ASCII).
+6. `SUM` - przyjmuje jedno wyrażenie TYPU INT64 i zwraca sumę wyrażenia. Jest to tak zwana funkcja agregująca i oznacza sumę danej kolumny w obecności klucza agregacji. Więcej o jej działaniu w rozdziale o klauzuli `GROUP BY`.
 
 #### Przykłady wyrażeń kolumnowych
 
@@ -101,6 +103,51 @@ Przykłady:
 * `strlen(col1) < 16`
 * `-col1 >= 0`
 
+### Agregacja danych - klauzula `GROUP BY`
+
+Wyrażenie agregujące ma za zadanie połączyć wybrane wiersze w danych o takim samym kluczu.
+Jako klucz podajemy wyrażenia kolumnowe a wynikiem sa wyrażenia kolumnowe zawierające tylko i wyłacznie:
+1. Wyrażenia kolumnowe zawierające funkcje agregujące
+2. Klucze agregacji
+Jeśli w zapytaniu pojawi się inne wyrażenie kolumnowe niż te opisane powyżej, baza danych powinna zwrócić błąd planowania.
+
+Implementacja groupowania powinna byc zrealizowana jako wyznaczenie hasha dla każdego wiersza z wartości wyrażenia grupującego i dodanie go jako nowa kolumnę w batchu.
+Jako drugi krok hashmapa powinna zostać użyta do przechowania wynikowego wiersza zawierającego wynik funkcji agregującej.
+Poniżej przykład przetwarzania dla danych:
+
+| col1 | col2 | col3 |
+|------|------|------|
+| A    | A    | 3    |
+| A    | B    | 4    |
+| B    | B    | 5    |
+| A    | A    | 6    |
+| B    | B    | 1    |
+
+i zapytania
+
+```
+SELECT col1, col2, SUM(2 * col3) / 2
+FROM tab1
+GROUP BY col1, col2
+```
+
+Poiżej przedstawiam kolumny przetwarzanych batchy w dwóch krokach agregacji
+```
+wejście               wyrażenie grupujące + hash                wyznaczenie agregacji         Projekcja wyjściowa
+{col1, col2, col3} → {col1, col2, 2 * col3, hash(col1,col2)} → {col1, col2, SUM(2 * col3)} → {col1, col2, SUM(2 * col3) / 2}
+```
+
+
+Przykłady:
+* `SELECT col1, 2 * sum(col2) FROM tab1 GROUP BY col1`
+* `SELECT sum(col1) FROM tab1 GROUP BY col2`
+* `SELECT col1 FROM tab1 GROUP BY col2` - col1 nie jest agregowane
+* `SELECT col1, col2 FROM tab1 GROUP BY col1` - brak funkcji agregującej
+
+Dodatkowe ograniczenia:
+1. Funkcja agregująca nie może znaleźć się w filtrze `WHERE` - w standardzie SQL służy do tego klauzula `HAVING`.
+2. Zagłebianie funkcji agregujących w sobie nie jest dozwolone - `SUM(SUM(col1))` powinien zwrócić błąd
+
 ### Sortowanie danych
 
 Sortowanie danych może odbywać się tylko na danych wynikowych.
@@ -127,7 +174,7 @@ Wynik pojedynczej operacji najczęściej będzie zapisany w pewnej kolumnie (ist
 Wykonanie zapytania `SELECT` można przedstawić jako potok przetwarzania danych składający się z następujących etapów:
 
 ```
-Reader → Transformation → Filter → Transformation → Sort → Limit → Output
+Reader → Filter Transformation → Filter → Grouping transformation → Grouping execution → Output Transformation → Sort → Limit → Output
 ```
 
 ![pipeline](res/single-pipeline.svg)
@@ -135,34 +182,18 @@ Reader → Transformation → Filter → Transformation → Sort → Limit → O
 Opis poszczególnych etapów:
 
 1. **Reader** - operator odczytujący dane z plików tabeli. Produkuje strumień wierszy w formacie kolumnowym (batch).
-2. **Transformation (projekcja wejściowa)** - opcjonalna transformacja przygotowująca dane do filtrowania. Oblicza wyrażenia kolumnowe potrzebne w klauzuli `WHERE`.
+2. **Filter Transformation (projekcja wejściowa)** - opcjonalna transformacja przygotowująca dane do filtrowania. Oblicza wyrażenia kolumnowe potrzebne w klauzuli `WHERE`.
 3. **Filter** - operator filtrujący wiersze na podstawie wyrażenia z klauzuli `WHERE`. Przepuszcza tylko wiersze, dla których wyrażenie ewaluuje się do `TRUE`.
-4. **Transformation (projekcja wyjściowa)** - oblicza wyrażenia kolumnowe zdefiniowane w liście `SELECT`. Wyznacza finalny kształt danych wyjściowych.
+4. **Grouping Transformation (projekcja grupująca)** - wyznacza wnętrze funkcji agregującej oraz wyznacza hash z kluczy grupowania.
+5. **Grouping execution** - wyznacza samą agregację łącząc wiersze o takich samych hashach.
+6. **Output Transformation (projekcja wyjściowa)** - oblicza wyrażenia kolumnowe zdefiniowane w liście `SELECT`. Wyznacza finalny kształt danych wyjściowych.
 5. **Sort** - operator sortujący dane według wskazanych kolumn. Wymaga zebrania wszystkich danych przed rozpoczęciem sortowania (operator blokujący).
 6. **Limit** - operator ograniczający liczbę wierszy w wyniku. Po osiągnięciu limitu może zakończyć przetwarzanie wcześniej.
-
-
-### External Merge Sort
-
-W przypadku dużych zbiorów danych, które nie mieszczą się w pamięci operacyjnej, należy zaimplementować algorytm **External Merge Sort**:
-
-1. **Faza podziału (Run Generation)**:
-   - Wczytaj porcję danych, która mieści się w dostępnej pamięci.
-   - Posortuj porcję w pamięci (np. algorytmem quicksort).
-   - Zapisz posortowaną porcję do pliku tymczasowego (tzw. *run*).
-   - Powtórz dla kolejnych porcji danych.
-
-2. **Faza scalania (Merge Phase)**:
-   - Otwórz wszystkie pliki tymczasowe (*runy*) jednocześnie.
-   - Użyj algorytmu k-way merge z użyciem kolejki priorytetowej (heap).
-   - Produkuj posortowany wynik strumieniowo.
-
-W przypadku zbyt dużej liczby *runów* do jednoczesnego scalenia, należy wykonać wielopoziomowe scalanie (multi-level merge).
 
 ### Common Subexpression Elimination (CSE)
 
 Optymalizacja **CSE** (eliminacja wspólnych podwyrażeń) polega na wykrywaniu powtarzających się wyrażeń kolumnowych i obliczaniu ich tylko raz.
-W przypadku naszego laboratorium chcemy wyznaczyć wspólne obliczenie pomiędzy transformacjami przed filtrowaniem oraz po filtrowaniu.
+W przypadku naszego laboratorium chcemy wyznaczyć wspólne obliczenie pomiędzy transformacjami przed filtrowaniem oraz po filtrowaniu (wyrażenia z projekcji agregujacej oraz wyjsciowej mają zostać wykonane w fazie projekcji wejściowej).
 
 Przykład:
 ```sql
@@ -172,7 +203,7 @@ WHERE strlen(concat(col1, col2)) > 5
 
 Wyrażenie `strlen(concat(col1, col2))` występuje trzykrotnie. Po zastosowaniu CSE obliczenie `strlen(concat(col1, col2))` zapisujemy w kolumnie tymczasowej (wyznaczonej w fazie projekcji wejściowej) i używamy w projekcji wyjściowej.
 
-Jako element projektu, chciałbym aby ta funkcja została zaimplementowana poprzez wyznaczenie funkcji skrótu wszystkich poddrzew operacji uzyskanych z wejścia użytkownika.
+Jako element projektu chciałbym, aby ta funkcja została zaimplementowana poprzez wyznaczenie funkcji skrótu wszystkich poddrzew operacji uzyskanych z wejścia użytkownika.
 Hash operacji powinien składać się z unikalnego hasha wynikającego z typu operacji oraz hasha jego dzieci.
 Dla operacji przemiennych (np. dodawanie) należy użyć kolejności hashowania dla dzieci od najmniejszej do największej.
 Poddrzewa o wspólnych hashach należy wyznaczyć przed filtrowaniem.
@@ -187,14 +218,16 @@ Potok przetwarzania można zrównoleglić poprzez powielenie początkowej częś
 
 1. **Faza równoległa (N workerów)**:
    - Dane wejściowe tabeli są podzielone na N partycji (np. po plikach lub zakresach wierszy).
-   - Każdy worker niezależnie wykonuje pełny potok: Reader → Transformation → Filter → Transformation.
+   - Każdy worker niezależnie wykonuje pełny potok: Reader → Filter Transformation → Filter → Grouping Transformation.
    - Workerzy działają równolegle, przetwarzając swoje partycje danych.
    - Każdy worker produkuje strumień przefiltrowanych i przekształconych wierszy.
 
-2. **Faza zbierania (Sort)**:
-   - Operator `Sort` jest pojedynczy i zbiera dane ze wszystkich N workerów.
+2. **Faza zbierania (Grouping execution lub Sort)**:
+   - Operatory połączenia wyników groupby albo sortowania to naturnalne punkty synchonizacyjne.
+   - W przypadku posiadania grupowania należy wykonać zbieranie na operacji agregacji.
+   - Jeśli brakuje grupowania sortowanie jest dobrym miejscem.
+   - Jeśli brakuje każdego z nich to operacji Limit jest jedynym pozostałym prawidłowym miejscem synchornizacji.
    - W miarę napływu danych operator Sort "puchnie" - gromadzi wszystkie wiersze przed rozpoczęciem sortowania.
-   - Jest to punkt synchronizacji - Sort musi poczekać na zakończenie pracy wszystkich workerów.
 
 3. **Faza końcowa (Limit)**:
    - Po posortowaniu danych operator `Limit` jest również pojedynczy.
@@ -209,6 +242,7 @@ Planista jest odpowiedzialny za walidację zapytania przed wykonaniem:
 3. **Walidacja wyrażenia filtrującego** - musi ewaluować się do typu `BOOL`.
 4. **Walidacja indeksów sortowania** - muszą odnosić się do istniejących kolumn wyjściowych.
 5. **Pojedyncza tabela źródłowa** - zapytanie może pobierać dane tylko z jednej tabeli. Operacje `JOIN` nie są wspierane.
+6. **Operacja agregująca nie spełnia zasad opisanych w powyższym dokumencie** - dokładne zasady sprawdzają testy
 
 W przypadku błędu walidacji należy zwrócić błąd planowania.
 
@@ -220,7 +254,7 @@ Projekt jest oceniany w skali **30 punktów**, podzielonych na następujące cz�
 
 | Komponent | Punkty | Testy | Opis |
 |-----------|--------|-------|------|
-| **External Merge Sort** | 10 pkt | `TestStress_Sort*` | Implementacja algorytmu sortowania zewnętrznego dla danych przekraczających rozmiar pamięci |
+| **Agregacja i działające zapytania SSB** | 10 pkt | `Test_Aggregation_*`, `TestSSB_*` | Implementacja funkcji agregujących oraz prawidłowe wyniki w testowych zapytaniach SSB|
 | **Common Subexpression Elimination** | 10 pkt | `TestStress_CSE*` | Optymalizacja eliminacji wspólnych podwyrażeń pomiedzy dwoma projekcjami |
 | **Planowanie i wykonanie zapytań** | 10 pkt | `TestQueryValidation_*`, `TestFunctional_*` | Przygotowanie planu wykonania, walidacja zapytania oraz implementacja potoku przetwarzania |
 
@@ -236,12 +270,22 @@ Testy PIT sprawdzają:
 
 **Ważne**: Upewnij się, że Twoja implementacja jest w pełni zgodna z interfejsem zdefiniowanym w pliku `dbmsInterface.yaml`.
 
+### Testowanie wydajności - Star Schema Benchmark
+
+Jako element sprawdzenia wydajności projektu całościowo przygotowałem 13 zapytań w zdenormalizowanej tabli benchmarku SSB.
+Zapytania zostały zaadoptowane z bloga [ClickHouse](https://clickhouse.com/docs/get-started/sample-datasets/star-schema), aby działały na naszym nipełnym języku zapytań.
+
+Na końcu przedmiotu zmierzę czas działania każdej oddanej bazy danych i opublikuję we wiadomości mailowej wyniki porównania.
+Czas wykonania nie będzie miał wpływu na ocene.
+Jednak taki ranking pozwolio na porównanie wyników i ocene co rzeczywiście miało znaczenie w waszych projektach.
+
+Instrukcja jak wykonać testy wydajności znajduje się w pliku [BENCHMARK.md](BENCHMARK.md)
+
 ### Sugerowane sposoby testowania
 
-#### Testy External Merge Sort
-- Przygotuj dane testowe większe niż dostępna pamięć (polecam parametr uruchomienia bazy danych definiujący dostępną pamięć M).
-- Zweryfikuj poprawność sortowania dla różnych typów danych (`INT64`, `VARCHAR`, `BOOL`).
-- Sprawdź sortowanie po wielu kolumnach.
+#### Testy SSB
+- W zestawie testoóœ są przykładowe zapytania, które sprawdzą poprawność wykonania zapytań.
+- Należy potwierdzić prawidłowe działanie przed przystąpieniem do testów wydajnościowych.
 
 #### Testy CSE
 - Wygeneruj format wizualizacji planu. Prosta operacja wypisywania na standardowe wyjście będzie wystarczająca.
@@ -253,4 +297,3 @@ Testy PIT sprawdzają:
 
 ## Materiały do przeczytania
 * [Algebra relacji](https://en.wikipedia.org/wiki/Relational_algebra)
-* [K-way merge sort](https://en.wikipedia.org/wiki/K-way_merge_algorithm)
