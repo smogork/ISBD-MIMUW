@@ -3,7 +3,7 @@ info:
   title: MIMUW ISBD database system
   description: |-
     This file describes interface between DBMS system and user.
-  version: 2.1.0
+  version: 2.2.0
 tags:
   - name: schema
     description: Endpoints used to access schema structure
@@ -338,6 +338,10 @@ components:
             $ref: "#/components/schemas/ColumnExpression"
         whereClause:
           $ref: "#/components/schemas/WhereExpression"
+        groupByClause:
+          type: array
+          items:
+            $ref: "#/components/schemas/GroupByExpression"
         orderByClause:
           type: array
           items:
@@ -355,7 +359,7 @@ components:
         - $ref: "#/components/schemas/ColumnarUnaryOperation"
     
     WhereExpression:
-      description: Description of WHERE clause in SELECT query (just single column expression which should evaluate to boolean type)
+      description: Description of WHERE clause in SELECT query (just single column expression which should evaluate to boolean type). It cannot contain the agregate functions.
       $ref: "#/components/schemas/ColumnExpression"
 
     LimitExpression:
@@ -373,6 +377,10 @@ components:
           type: integer
         ascending:
           type: boolean
+
+    GroupByExpression:
+      description: Description of GROUP BY clause in SELECT query. We have to assume that grouping will be done on data that are beyond of the Select list. It also cannot contain any aggregate functions here.
+      $ref: "#/components/schemas/ColumnExpression"
 
     ColumnReferenceExpression:
       description: Description of a reference to a column used in column expression
@@ -402,6 +410,7 @@ components:
             - REPLACE
             - UPPER
             - LOWER
+            - SUM
         arguments:
           type: array
           items:

@@ -459,3 +459,69 @@ func TestFunctional_ComplexQueries(t *testing.T) {
 
 	runner.Run()
 }
+
+// ============================================================================
+// TESTS: GROUP BY Functionality
+// ============================================================================
+
+func TestFunctional_GroupBy(t *testing.T) {
+	RequireInterfaceVersion(t, 2)
+	dbClient := pit.DbClient(BaseURL)
+	ctx := context.Background()
+	_ = SetupTestTable(t, dbClient, ctx, "groupby_test")
+	LoadTestData(t, dbClient, ctx, "groupby_test")
+
+	runner := NewFunctionalTestRunner(t, dbClient, ctx)
+
+	runner.AddCase("SimpleGroupBy_SumValue",
+		"SELECT group_key, SUM(value) FROM groupby_test GROUP BY group_key ORDER BY 0 ASC",
+		[][]interface{}{
+			{"A", int64(30)},
+			{"B", int64(70)},
+			{"C", int64(50)},
+		})
+
+	runner.AddCase("GroupBy_Name_SumValue",
+		"SELECT name, SUM(value) FROM groupby_test GROUP BY name ORDER BY 0 ASC",
+		[][]interface{}{
+			{"alpha", int64(10)},
+			{"beta", int64(20)},
+			{"delta", int64(40)},
+			{"epsilon", int64(50)},
+			{"gamma", int64(30)},
+		})
+
+	runner.AddCase("AggregateOnly_NoKeyInSelect",
+		"SELECT SUM(value) FROM groupby_test GROUP BY group_key ORDER BY 0 ASC",
+		[][]interface{}{
+			{int64(30)},
+			{int64(50)},
+			{int64(70)},
+		})
+
+	runner.AddCase("ArithmeticOnAggregate_AddAfterSum",
+		"SELECT group_key, 2 + SUM(2 * value) FROM groupby_test GROUP BY group_key ORDER BY 0 ASC",
+		[][]interface{}{
+			{"A", int64(62)},
+			{"B", int64(142)},
+			{"C", int64(102)},
+		})
+
+	runner.AddCase("MultiplyAfterSum",
+		"SELECT group_key, SUM(value) * 10 FROM groupby_test GROUP BY group_key ORDER BY 0 ASC",
+		[][]interface{}{
+			{"A", int64(300)},
+			{"B", int64(700)},
+			{"C", int64(500)},
+		})
+
+	runner.AddCase("ComplexExpression_ArithmeticChain",
+		"SELECT group_key, SUM(value) + 5 - 2 FROM groupby_test GROUP BY group_key ORDER BY 0 ASC",
+		[][]interface{}{
+			{"A", int64(33)},
+			{"B", int64(73)},
+			{"C", int64(53)},
+		})
+
+	runner.Run()
+}

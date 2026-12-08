@@ -39,6 +39,10 @@ var DbMemoryBytes int64
 // Version 2: Extended interface (Project 4) - operators, functions, expressions, sorting
 var InterfaceVersion int
 
+// LoadValidationSchema controls whether to create tables and load data before running tests
+// When true, performance tests will set up the lineorder_flat table with validation schema
+var LoadValidationSchema bool
+
 // Command-line flags for test configuration
 var (
 	dbImage          = flag.String("db-image", "", "Docker image name (env: DB_IMAGE, default: isbd-mimuw-db:latest)")
@@ -48,6 +52,7 @@ var (
 	asyncFlag        = flag.Bool("async", false, "Run tests in async mode: submit all queries first, then wait for results")
 	dbMemoryFlag     = flag.Int64("db-memory", 0, "Database available memory in bytes for stress tests (0 = skip stress tests)")
 	interfaceVerFlag = flag.Int("interface-version", 0, "Interface version to test: 1=Project3 (basic), 2=Project4 (extended), 0=all (env: INTERFACE_VERSION)")
+	validationSchema = flag.Bool("validation-schema", false, "Load validation schema (create tables and load data) before running tests")
 )
 
 // ============================================================================
@@ -238,6 +243,14 @@ func TestMain(m *testing.M) {
 			if parsed, err := strconv.Atoi(envVer); err == nil {
 				InterfaceVersion = parsed
 			}
+		}
+	}
+
+	// Set ValidationSchema from flag or environment variable
+	LoadValidationSchema = *validationSchema
+	if !LoadValidationSchema {
+		if envSchema := os.Getenv("LOAD_VALIDATION_SCHEMA"); envSchema == "true" || envSchema == "1" {
+			LoadValidationSchema = true
 		}
 	}
 
