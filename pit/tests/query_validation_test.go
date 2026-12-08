@@ -264,3 +264,55 @@ func TestQueryValidation_ComplexQueries(t *testing.T) {
 
 	runner.Run()
 }
+
+// ============================================================================
+// TESTS: GROUP BY Validation
+// ============================================================================
+
+func TestQueryValidation_GroupBy(t *testing.T) {
+	RequireInterfaceVersion(t, 2)
+	dbClient := pit.DbClient(BaseURL)
+	ctx := context.Background()
+	_ = SetupTestTable(t, dbClient, ctx, "groupby_test")
+
+	runner := NewValidationTestRunner(t, dbClient, ctx)
+
+	runner.AddFailureCase("NoAggregateInSelect",
+		"SELECT group_key, name FROM groupby_test GROUP BY group_key",
+		"agregat")
+
+	runner.AddSuccessCase("HappyPath_KeyAndAggregate",
+		"SELECT group_key, SUM(value) FROM groupby_test GROUP BY group_key")
+
+	runner.AddSuccessCase("HappyPath_AggregateOnly",
+		"SELECT SUM(value) FROM groupby_test GROUP BY name")
+
+	runner.AddFailureCase("NonAggregatedColumnNotKey",
+		"SELECT group_key, value FROM groupby_test GROUP BY name",
+		"agregat")
+
+	runner.AddFailureCase("RecursiveSum",
+		"SELECT SUM(SUM(value)) FROM groupby_test GROUP BY group_key",
+		"agreguj")
+
+	runner.AddSuccessCase("ArithmeticOnAggregate",
+		"SELECT 2 + SUM(2 * value) FROM groupby_test GROUP BY group_key")
+
+	runner.AddFailureCase("SumOfBoolLiteral",
+		"SELECT SUM(TRUE) FROM groupby_test GROUP BY group_key",
+		"type")
+
+	runner.AddFailureCase("SumOfStringColumn",
+		"SELECT SUM(name) FROM groupby_test GROUP BY group_key",
+		"type")
+
+	runner.AddFailureCase("SumOfBoolExpression",
+		"SELECT SUM(value > 10) FROM groupby_test GROUP BY group_key",
+		"type")
+
+	runner.AddFailureCase("AggregateInWhere",
+		"SELECT name FROM groupby_test WHERE SUM(value) > 20 GROUP BY group_key",
+		"agregat")
+
+	runner.Run()
+}

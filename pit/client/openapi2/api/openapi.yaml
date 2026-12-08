@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   description: This file describes interface between DBMS system and user.
   title: MIMUW ISBD database system
-  version: 2.0.0
+  version: 2.2.0
 servers:
 - url: /
 tags:
@@ -410,12 +410,12 @@ components:
     TableSchema:
       description: Description of the table in the database
       example:
+        name: name
         columns:
         - name: name
           type: INT64
         - name: name
           type: INT64
-        name: name
       properties:
         name:
           type: string
@@ -430,8 +430,8 @@ components:
       description: Description of a shallow representation of a table (e.g. without
         detailed column information)
       example:
-        name: name
         tableId: tableId
+        name: name
       properties:
         tableId:
           description: "ID of selected Table (I propose UUID, but it is under your\
@@ -468,23 +468,26 @@ components:
     Query:
       description: Description of a query in the system
       example:
+        queryId: queryId
+        status: CREATED
         isResultAvailable: true
         queryDefinition:
-          whereClause: null
           columnClauses:
           - tableName: tableName
             columnName: columnName
           - tableName: tableName
             columnName: columnName
-          limitClause:
-            limit: 6
+          whereClause: null
+          groupByClause:
+          - null
+          - null
           orderByClause:
           - columnIndex: 0
             ascending: true
           - columnIndex: 0
             ascending: true
-        queryId: queryId
-        status: CREATED
+          limitClause:
+            limit: 6
       properties:
         queryId:
           description: "ID of selected Query (I propose UUID, but it is under your\
@@ -505,19 +508,22 @@ components:
       description: Used to submit a new query for execution
       example:
         queryDefinition:
-          whereClause: null
           columnClauses:
           - tableName: tableName
             columnName: columnName
           - tableName: tableName
             columnName: columnName
-          limitClause:
-            limit: 6
+          whereClause: null
+          groupByClause:
+          - null
+          - null
           orderByClause:
           - columnIndex: 0
             ascending: true
           - columnIndex: 0
             ascending: true
+          limitClause:
+            limit: 6
       properties:
         queryDefinition:
           $ref: "#/components/schemas/Query_queryDefinition"
@@ -552,19 +558,22 @@ components:
     SelectQuery:
       description: Description of a select query
       example:
-        whereClause: null
         columnClauses:
         - tableName: tableName
           columnName: columnName
         - tableName: tableName
           columnName: columnName
-        limitClause:
-          limit: 6
+        whereClause: null
+        groupByClause:
+        - null
+        - null
         orderByClause:
         - columnIndex: 0
           ascending: true
         - columnIndex: 0
           ascending: true
+        limitClause:
+          limit: 6
       properties:
         columnClauses:
           items:
@@ -572,6 +581,10 @@ components:
           type: array
         whereClause:
           $ref: "#/components/schemas/ColumnExpression"
+        groupByClause:
+          items:
+            $ref: "#/components/schemas/GroupByExpression"
+          type: array
         orderByClause:
           items:
             $ref: "#/components/schemas/OrderByExpression"
@@ -610,6 +623,8 @@ components:
           type: integer
         ascending:
           type: boolean
+    GroupByExpression:
+      $ref: "#/components/schemas/ColumnExpression"
     ColumnReferenceExpression:
       description: Description of a reference to a column used in column expression
       example:
@@ -632,8 +647,10 @@ components:
           enum:
           - STRLEN
           - CONCAT
+          - REPLACE
           - UPPER
           - LOWER
+          - SUM
           type: string
         arguments:
           items:
@@ -698,10 +715,10 @@ components:
         same time.
       example:
         problems:
-        - context: context
-          error: error
-        - context: context
-          error: error
+        - error: error
+          context: context
+        - error: error
+          context: context
       properties:
         problems:
           items:
@@ -721,9 +738,9 @@ components:
     SystemInformation:
       description: Basic information about the system
       example:
-        author: author
         interfaceVersion: interfaceVersion
         version: version
+        author: author
         uptime: 0
       properties:
         interfaceVersion:
@@ -769,12 +786,12 @@ components:
       - $ref: "#/components/schemas/BooleanColumn"
     QueryResult_inner:
       example:
+        rowCount: 0
         columns:
         - - 6
           - 6
         - - 6
           - 6
-        rowCount: 0
       properties:
         rowCount:
           description: Number of rows in result
@@ -789,8 +806,8 @@ components:
       type: object
     MultipleProblemsError_problems_inner:
       example:
-        context: context
         error: error
+        context: context
       properties:
         error:
           description: Description of particular problem

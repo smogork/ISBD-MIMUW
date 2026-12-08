@@ -12,10 +12,11 @@
 //   - WHERE clause with boolean expressions
 //   - ORDER BY clause (by column index, ASC/DESC)
 //   - LIMIT clause
+//   - GROUP BY clause
 //   - Arithmetic operators: +, -, *, /
 //   - Comparison operators: =, <>, !=, <, <=, >, >=
 //   - Logical operators: AND, OR, NOT
-//   - Functions: STRLEN, CONCAT, REPLACE, UPPER, LOWER
+//   - Functions: STRLEN, CONCAT, REPLACE, UPPER, LOWER, SUM
 //   - Literals: integers, strings, TRUE, FALSE
 //   - Column references: column or table.column
 
@@ -35,8 +36,8 @@ Query <- _ SELECT_K _ columns:ColumnList _ EOF {
     return nil, fmt.Errorf("FROM clause is required")
 }
 / _ SELECT_K _ columns:ColumnList from:FromClause where:WhereClause? 
-         orderBy:OrderByClause? limit:LimitClause? _ ';'? _ EOF {
-    return buildQuery(columns, from, where, orderBy, limit)
+         groupBy:GroupByClause? orderBy:OrderByClause? limit:LimitClause? _ ';'? _ EOF {
+    return buildQuery(columns, from, where, groupBy, orderBy, limit)
 }
 
 // ============================================================================
@@ -53,6 +54,10 @@ FromClause <- _ FROM_K _ first:Identifier rest:( _ ',' _ name:Identifier { retur
 
 WhereClause <- _ WHERE_K _ expr:Expr {
     return expr, nil
+}
+
+GroupByClause <- _ GROUP_K _ BY_K _ first:Expr rest:( _ ',' _ exp:Expr { return exp, nil } )* {
+    return buildColumnList(first, rest), nil
 }
 
 OrderByClause <- _ ORDER_K _ BY_K _ first:OrderByItem rest:( _ ',' _ o:OrderByItem { return o, nil } )* {
@@ -145,7 +150,7 @@ FunctionCall <- name:FunctionName _ '(' _ args:FunctionArgs? _ ')' {
     return buildFunction(name, args), nil
 }
 
-FunctionName <- ( "STRLEN"i / "CONCAT"i / "UPPER"i / "LOWER"i / "REPLACE"i ) {
+FunctionName <- ( STRLEN_K / CONCAT_K / UPPER_K / LOWER_K / REPLACE_K / SUM_K ) {
     return string(c.text), nil
 }
 
@@ -166,6 +171,7 @@ SELECT_K <- "SELECT"i ![a-zA-Z0-9_] { return string(c.text), nil }
 FROM_K   <- "FROM"i   ![a-zA-Z0-9_] { return string(c.text), nil }
 WHERE_K  <- "WHERE"i  ![a-zA-Z0-9_] { return string(c.text), nil }
 ORDER_K  <- "ORDER"i  ![a-zA-Z0-9_] { return string(c.text), nil }
+GROUP_K  <- "GROUP"i  ![a-zA-Z0-9_] { return string(c.text), nil }
 BY_K     <- "BY"i     ![a-zA-Z0-9_] { return string(c.text), nil }
 ASC_K    <- "ASC"i    ![a-zA-Z0-9_] { return string(c.text), nil }
 DESC_K   <- "DESC"i   ![a-zA-Z0-9_] { return string(c.text), nil }
@@ -176,19 +182,20 @@ NOT_K    <- "NOT"i    ![a-zA-Z0-9_] { return string(c.text), nil }
 TRUE_K   <- "TRUE"i   ![a-zA-Z0-9_] { return string(c.text), nil }
 FALSE_K  <- "FALSE"i  ![a-zA-Z0-9_] { return string(c.text), nil }
 
-STRLEN_K <- "STRLEN"i ![a-zA-Z0-9_] { return string(c.text), nil }
-CONCAT_K <- "CONCAT"i ![a-zA-Z0-9_] { return string(c.text), nil }
+STRLEN_K  <- "STRLEN"i  ![a-zA-Z0-9_] { return string(c.text), nil }
+CONCAT_K  <- "CONCAT"i  ![a-zA-Z0-9_] { return string(c.text), nil }
 REPLACE_K <- "REPLACE"i ![a-zA-Z0-9_] { return string(c.text), nil }
-UPPER_K  <- "UPPER"i  ![a-zA-Z0-9_] { return string(c.text), nil }
-LOWER_K  <- "LOWER"i  ![a-zA-Z0-9_] { return string(c.text), nil }
+UPPER_K   <- "UPPER"i   ![a-zA-Z0-9_] { return string(c.text), nil }
+LOWER_K   <- "LOWER"i   ![a-zA-Z0-9_] { return string(c.text), nil }
+SUM_K     <- "SUM"i     ![a-zA-Z0-9_] { return string(c.text), nil }
 
 Identifier <- !ReservedWord [a-zA-Z_] [a-zA-Z0-9_]* {
     return string(c.text), nil
 }
 
-ReservedWord <- ( SELECT_K / FROM_K / WHERE_K / ORDER_K / BY_K / ASC_K / DESC_K / 
+ReservedWord <- ( SELECT_K / FROM_K / WHERE_K / ORDER_K / GROUP_K / BY_K / ASC_K / DESC_K /
                  LIMIT_K / AND_K / OR_K / NOT_K / TRUE_K / FALSE_K /
-                 STRLEN_K / CONCAT_K / UPPER_K / LOWER_K / REPLACE_K )
+                 STRLEN_K / CONCAT_K / UPPER_K / LOWER_K / REPLACE_K / SUM_K)
 
 Integer <- [0-9]+ {
     return parseInt(string(c.text)), nil
