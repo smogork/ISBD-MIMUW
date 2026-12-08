@@ -523,5 +523,11 @@ func TestFunctional_GroupBy(t *testing.T) {
 			{"C", int64(53)},
 		})
 
+	runner.AddCase("SumAllRows",
+		"SELECT SUM(value) FROM groupby_test",
+		[][]interface{}{
+			{int64(150)},
+		})
+
 	runner.Run()
 }
