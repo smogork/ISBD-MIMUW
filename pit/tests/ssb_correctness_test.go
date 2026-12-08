@@ -67,13 +67,61 @@ func (r *SSBCorrectnessTestRunner) validateQuery(name, sql string) {
 	results, err := GetQueryResult(r.apiClient, r.ctx, queryId)
 	require.NoError(r.t, err, "Should be able to get query results")
 
-	// TODO: Add actual output validation once we have expected results from PostgreSQL
-	// For now, just verify that we got some results back
-	if len(results) == 0 {
-		r.t.Logf("Query %s returned no results", name)
-	} else {
-		r.t.Logf("Query %s returned %d columns", name, len(results))
+	// Validate against expected results
+	expected, ok := SSBExpectedResults[name]
+	if !ok {
+		r.t.Logf("No expected results defined for query %s", name)
+		return
 	}
+
+	// Check row count
+	require.Equal(r.t, len(expected), len(results),
+		"Query %s returned wrong number of rows (expected %d, got %d)",
+		name, len(expected), len(results))
+
+	// Check each row
+	for i, expectedRow := range expected {
+		if i >= len(results) {
+			r.t.Fatalf("Query %s: missing expected row %d", name, i)
+		}
+
+		actualRow := results[i]
+		require.Equal(r.t, len(expectedRow), len(actualRow),
+			"Query %s row %d: wrong number of columns (expected %d, got %d)",
+			name, i, len(expectedRow), len(actualRow))
+
+		for j, expectedVal := range expectedRow {
+			actualVal := actualRow[j]
+
+			// Handle NULL values
+			if expectedVal == nil {
+				require.Nil(r.t, actualVal,
+					"Query %s row %d col %d: expected NULL", name, i, j)
+				continue
+			}
+
+			// Compare values with type conversion for numeric types
+			switch expected := expectedVal.(type) {
+			case int64:
+				actualInt, ok := actualVal.(int64)
+				require.True(r.t, ok,
+					"Query %s row %d col %d: expected int64, got %T", name, i, j, actualVal)
+				require.Equal(r.t, expected, actualInt,
+					"Query %s row %d col %d: value mismatch", name, i, j)
+			case string:
+				actualStr, ok := actualVal.(string)
+				require.True(r.t, ok,
+					"Query %s row %d col %d: expected string, got %T", name, i, j, actualVal)
+				require.Equal(r.t, expected, actualStr,
+					"Query %s row %d col %d: value mismatch", name, i, j)
+			default:
+				require.Equal(r.t, expectedVal, actualVal,
+					"Query %s row %d col %d: value mismatch", name, i, j)
+			}
+		}
+	}
+
+	r.t.Logf("Query %s: validated %d rows successfully", name, len(results))
 }
 
 // TestSSBCorrectness runs SSB benchmark queries and validates their output

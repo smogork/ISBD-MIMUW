@@ -71,11 +71,11 @@ WHERE
 
 const q1_2 = `SELECT
     SUM(LO_EXTENDEDPRICE * LO_DISCOUNT),
-	LO_QUALITY
+	LO_QUANTITY
 FROM
     lineorder_flat
 WHERE
-    D_YEARMONTH = 199401
+    D_YEARMONTH = '199401'
     AND LO_DISCOUNT >= 4
     AND LO_DISCOUNT <= 6
     AND LO_QUANTITY >= 26
@@ -145,8 +145,8 @@ FROM lineorder_flat
 WHERE
     C_REGION = 'ASIA'
     AND S_REGION = 'ASIA'
-    AND year >= 1992
-    AND year <= 1997
+    AND D_YEAR >= 1992
+    AND D_YEAR <= 1997
 GROUP BY
     C_NATION,
     S_NATION,
@@ -164,8 +164,8 @@ FROM lineorder_flat
 WHERE
     C_NATION = 'UNITED STATES'
     AND S_NATION = 'UNITED STATES'
-    AND year >= 1992
-    AND year <= 1997
+    AND D_YEAR >= 1992
+    AND D_YEAR <= 1997
 GROUP BY
     C_CITY,
     S_CITY,
@@ -183,8 +183,8 @@ FROM lineorder_flat
 WHERE
     (C_CITY = 'UNITED KI1' OR C_CITY = 'UNITED KI5')
     AND (S_CITY = 'UNITED KI1' OR S_CITY = 'UNITED KI5')
-    AND year >= 1992
-    AND year <= 1997
+    AND D_YEAR >= 1992
+    AND D_YEAR <= 1997
 GROUP BY
     C_CITY,
     S_CITY,
@@ -202,7 +202,7 @@ FROM lineorder_flat
 WHERE
     (C_CITY = 'UNITED KI1' OR C_CITY = 'UNITED KI5')
     AND (S_CITY = 'UNITED KI1' OR S_CITY = 'UNITED KI5')
-    AND D_YEARMONTH = 199712
+    AND D_YEARMONTH = '199712'
 GROUP BY
     C_CITY,
     S_CITY,
@@ -236,7 +236,7 @@ FROM lineorder_flat
 WHERE
     C_REGION = 'AMERICA'
   	AND S_REGION = 'AMERICA'
-    AND (year = 1997 OR year = 1998)
+    AND (D_YEAR = 1997 OR D_YEAR = 1998)
     AND (P_MFGR = 'MFGR#1' OR P_MFGR = 'MFGR#2')
 GROUP BY
     D_YEAR,
@@ -257,7 +257,7 @@ FROM
 WHERE
     C_REGION = 'AMERICA'
     AND S_NATION = 'UNITED STATES'
-    AND (year = 1997 OR year = 1998)
+    AND (D_YEAR = 1997 OR D_YEAR = 1998)
     AND P_CATEGORY = 'MFGR#14'
 GROUP BY
     D_YEAR,
