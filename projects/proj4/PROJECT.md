@@ -273,7 +273,7 @@ Testy PIT sprawdzają:
 ### Testowanie wydajności - Star Schema Benchmark
 
 Jako element sprawdzenia wydajności projektu całościowo przygotowałem 13 zapytań w zdenormalizowanej tabli benchmarku SSB.
-Zapytania zostały zaadoptowane z bloga [ClickHouse](https://clickhouse.com/docs/get-started/sample-datasets/star-schema), aby działały na naszym nipełnym języku zapytań.
+Zapytania zostały zaadoptowane z bloga [ClickHouse](https://clickhouse.com/docs/get-started/sample-datasets/star-schema), aby działały na naszym niepełnym języku zapytań.
 
 Na końcu przedmiotu zmierzę czas działania każdej oddanej bazy danych i opublikuję we wiadomości mailowej wyniki porównania.
 Czas wykonania nie będzie miał wpływu na ocene.
@@ -284,7 +284,7 @@ Instrukcja jak wykonać testy wydajności znajduje się w pliku [BENCHMARK.md](B
 ### Sugerowane sposoby testowania
 
 #### Testy SSB
-- W zestawie testoóœ są przykładowe zapytania, które sprawdzą poprawność wykonania zapytań.
+- W zestawie testów są scenariusze, które sprawdzą poprawność wykonania zapytań.
 - Należy potwierdzić prawidłowe działanie przed przystąpieniem do testów wydajnościowych.
 
 #### Testy CSE

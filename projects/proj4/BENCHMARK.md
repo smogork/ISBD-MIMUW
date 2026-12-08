@@ -1,25 +1,14 @@
 # Benchmark SSB - instrukcja wykonania
 
 Benchmark SSB (Star Schema Benchmark) zawiera 13 zapytań analitycznych wykonywanych na zdenormalizowanej tabeli `lineorder_flat`.
+Użyjemy go do sprawdzenia działania waszych baz danych. Uruchamiany on jest w dwóch trybach: sprawdzenia poprawności oraz wydajności
 
-## Struktura projektu
+## Uruchomienie do sprawdzenia poprawności
 
-- **Zapytania**: `pit/tests/ssb_queries.go` - wszystkie 13 zapytań SSB (q1.1 - q4.3)
-- **Schema tabeli**: `pit/tables/lineorder_flat/schema.txt` - 42 kolumny
-- **Test poprawności**: `pit/tests/ssb_correctness_test.go` - walidacja outputu
-- **Test wydajności**: `pit/tests/ssb_performance_test.go` - pomiary czasu wykonania
-
-## Generowanie i przygotowanie danych
-
-### Krok 1: Denormalizacja SSB star schema
-
-TODO: Needs a data to fill it
-
-## Uruchomienie benchmarku
-
-### Test poprawności (walidacja outputu)
-
-Test zawsze ładuje dane z tabeli `lineorder_flat` przed wykonaniem zapytań.
+W tym trybie działania uruchamiane jest 13 zapytań SSB, ale względem bardzo okrojonego zestawu danych.
+W folderze `pit/tables/lineorder_flat` znajduje się 20000 wierszy z wygenerowanych danych SSB.
+Test za każdym razem wykonuje ładowanie tych danych dla powtarzalności wyników.
+Na końcu porównuje je z oczekiwanym wynikiem.
 
 Uruchomienie testu:
 
@@ -28,33 +17,20 @@ cd pit/tests
 go test -v -run TestSSBCorrectness -interface-version=2
 ```
 
-Test wykonuje wszystkie 13 zapytań i weryfikuje ich output (docelowo porównanie z oczekiwanymi wynikami).
+## Uruchomienie do sprawdzenia wydajności
 
-### Test wydajnościowy (pomiary czasu)
+Ten tryb także wykonuje wszytskie 13 zapytań jak poprzedni.
+W tym wypadku nie interesuje nas wynik samego zapytania, lecz czas jego wykonania.
+Test oczekuje, że dane będą już załadowane w bazie i będzie istnieć tabela `lienorder_flat`.
+Jest to zrealizowane w taki sposób, ponieważ łądowanie duzych zbiorów danych jest czasochłonne i lepiej wykorzystać jeden zbiór danych do wielokrotnego uruchomienia.
 
-Wymagania:
-- Tabela `lineorder_flat` musi istnieć w bazie danych
-- Tabela musi zawierać wygenerowane dane
-
-Uruchomienie testu:
+W repozytorium [ssb-dbgen](https://github.com/smogork/ssb-dbgen) znajduje się generator i skrypt do generowania danych do benchmarku w skali 1.
+W pliku README.txt znajduje się instrukcja, jak go użyć.
 
 ```bash
 cd pit/tests
 go test -v -run TestSSBPerformance -interface-version=2
 ```
-
-Test wykonuje każde zapytanie 5 razy i bierze minimalny czas. Wyświetla podsumowanie czasów dla wszystkich zapytań.
-
-### Automatyczne utworzenie tabeli (bez danych)
-
-Jeśli chcesz automatycznie utworzyć pustą tabelę `lineorder_flat` przed testami wydajnościowymi:
-
-```bash
-cd pit/tests
-go test -v -run TestSSBPerformance -interface-version=2 -validation-schema
-```
-
-**Uwaga**: Flag `-validation-schema` tworzy tylko strukturę tabeli na podstawie `pit/tables/lineorder_flat/schema.txt`, ale nie ładuje danych. Dane muszą zostać wczytane osobno po denormalizacji.
 
 ## Źródła
 
