@@ -139,6 +139,7 @@ wejście               wyrażenie grupujące + hash                wyznaczenie a
 
 
 Przykłady:
+* `SELECT sum(col1) FROM tab1` - implicit groupowanie wszyskich wierszy bez klucza
 * `SELECT col1, 2 * sum(col2) FROM tab1 GROUP BY col1`
 * `SELECT sum(col1) FROM tab1 GROUP BY col2`
 * `SELECT col1 FROM tab1 GROUP BY col2` - col1 nie jest agregowane
